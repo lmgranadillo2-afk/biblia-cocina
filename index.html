@@ -3797,7 +3797,16 @@ function facNombreArchivo(f){
 }
 // Visor de la factura dentro de la app (foto o PDF) con descarga. El archivo se baja como blob (bucket privado);
 // el CSP de vercel.json permite blob: en img-src y frame-src.
-const FAC_VISOR = { url: null, nombre: '' };
+const FAC_VISOR = { url: null, nombre: '', f: null };
+// Marca la factura como descargada (para todos). Si falla (ej. falta correr sql/facturas_descargada.sql) no estorba la descarga.
+async function facMarcarDescargada(f){
+  if(!f) return;
+  const cambios = { descargada_at: new Date().toISOString(), descargada_por: session.user.id, descargada_por_nombre: profile.name || session.user.email };
+  const { error } = await supa.from('facturas').update(cambios).eq('id', f.id);
+  if(error){ console.warn('No se marcó la factura como descargada:', error.message); return; }
+  Object.assign(f, cambios);
+  if(document.getElementById('facLista')) facturasPintarLista();
+}
 function facVisorCerrar(){
   const m = document.getElementById('facVisor'); if(m) m.classList.remove('open');
   if(FAC_VISOR.url){ URL.revokeObjectURL(FAC_VISOR.url); FAC_VISOR.url = null; }
@@ -3819,9 +3828,10 @@ async function facVisorAbrir(f){
       if(!FAC_VISOR.url) return;
       const a = document.createElement('a'); a.href = FAC_VISOR.url; a.download = FAC_VISOR.nombre; document.body.appendChild(a); a.click(); a.remove();
       showToast('Descargando ' + FAC_VISOR.nombre, 'ok');
+      facMarcarDescargada(FAC_VISOR.f);
     });
   }
-  facVisorCerrar();
+  facVisorCerrar(); FAC_VISOR.f = f;
   document.getElementById('facVisorTit').textContent = f.proveedor || 'Factura';
   document.getElementById('facVisorSub').textContent = [new Date(f.fecha_factura + 'T00:00:00').toLocaleDateString('es-CO'), f.numero_factura ? 'N.º ' + f.numero_factura : '', fmtMoney(f.monto)].filter(Boolean).join(' · ');
   const cont = document.getElementById('facVisorCont'), bajar = document.getElementById('facVisorBajar');
@@ -3846,9 +3856,10 @@ function facturasPintarLista(){
       <div class="kc-head"><span class="kc-code">${f.proveedor ? escapeHtml(f.proveedor) : 'Sin proveedor'}</span><span class="badge info">${fmtMoney(f.monto) || 'sin monto'}</span></div>
       <div class="kc-meta">${f.locations ? escapeHtml(f.locations.name) + ' · ' : ''}${f.areas ? escapeHtml(f.areas.name) + ' · ' : ''}${new Date(f.fecha_factura + 'T00:00:00').toLocaleDateString('es-CO')}${f.numero_factura ? ' · N.º ' + escapeHtml(f.numero_factura) : ''}${f.orders ? ' · Pedido ' + escapeHtml(f.orders.codigo) : ''}</div>
       ${f.notas ? `<div class="kc-meta">${escapeHtml(f.notas)}</div>` : ''}
+      <div class="kc-meta">${f.descargada_at ? `<span class="badge ok">Descargada</span> ${fmtFechaHora(f.descargada_at)}${f.descargada_por_nombre ? ' · ' + escapeHtml(f.descargada_por_nombre) : ''}` : '<span class="badge warn">Sin descargar</span>'}</div>
       <div style="display:flex; gap:8px; margin-top:8px;">
         <button class="btn btn-secondary btn-small" data-fac-ver="${f.id}">Ver factura</button>
-        <button class="btn btn-ghost btn-small" data-fac-bajar="${f.id}">Descargar</button>
+        <button class="btn btn-ghost btn-small" data-fac-bajar="${f.id}">${f.descargada_at ? 'Descargar de nuevo' : 'Descargar'}</button>
         <button class="btn btn-ghost btn-small" data-fac-borrar="${f.id}">Eliminar</button>
       </div>
     </div>
@@ -3868,6 +3879,7 @@ function facturasPintarLista(){
     if(error || !data){ showToast('No se pudo descargar: ' + (error ? error.message : 'sin archivo'), 'danger'); return; }
     const a = document.createElement('a'); a.href = data.signedUrl; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
     showToast('Descargando ' + nombre, 'ok');
+    facMarcarDescargada(f);
   }));
   wrap.querySelectorAll('[data-fac-borrar]').forEach(b => b.addEventListener('click', async () => {
     const f = FACTURAS_LISTA.find(x => x.id === b.dataset.facBorrar);
