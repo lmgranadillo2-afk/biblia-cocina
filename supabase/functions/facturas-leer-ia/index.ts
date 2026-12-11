@@ -4,7 +4,9 @@
 // corregir o dejar vacío lo que la IA no haya podido leer.
 //
 // Entrada: { image_base64: string (sin el prefijo "data:..."), media_type: string }
-// Salida:  { data: { proveedor, numero_factura, monto, fecha_factura } } o { error: string }
+// Salida:  { data: { proveedor, numero_factura, monto, fecha_factura, es_factura, legible, motivo, cufe, productos } }
+//          o { error: string }. es_factura/legible: la revisión de que la foto sí sea una factura completa y legible
+//          (11 dic 2026); productos: renglones de la factura para elegir en las novedades (faltó / devolución).
 //
 // Despliegue: Supabase → Edge Functions → Deploy a new function → nombre "facturas-leer-ia" →
 // pegar este código. "Verify JWT" debe quedar ENCENDIDO (requiere sesión de la app).
@@ -20,14 +22,22 @@ const json = (body: unknown, status = 200) =>
 
 const MODELO = "claude-haiku-5-5";
 
-const PROMPT = `Esta es una foto de una factura de compra de un restaurante en Colombia. Leé la imagen y
+const PROMPT = `Esta es una foto que alguien tomó como factura de compra de un restaurante en Colombia. Leé la imagen y
 devolvé SOLO un JSON (sin texto adicional, sin markdown, sin explicación) con esta forma exacta:
-{"proveedor": string o null, "numero_factura": string o null, "monto": number o null, "fecha_factura": string o null}
+{"es_factura": boolean, "legible": boolean, "motivo": string o null, "proveedor": string o null, "numero_factura": string o null,
+ "monto": number o null, "fecha_factura": string o null, "cufe": string o null,
+ "productos": [{"descripcion": string, "cantidad": number o null, "unidad": string o null}]}
 
+- es_factura: true si la foto es una factura de venta, factura electrónica o cuenta de cobro de un proveedor. false si es otra cosa
+  (remisión sin valores, pedido, recibo de pago, foto de productos, pantalla, documento que no es factura, foto vacía).
+- legible: true si se alcanzan a leer el proveedor, el total y los productos. false si está borrosa, cortada, muy oscura o incompleta.
+- motivo: si es_factura o legible es false, una frase corta en español que diga por qué (ej. "La foto está borrosa", "Es una remisión, no una factura", "Falta la parte de abajo con el total"). Si todo está bien, null.
 - proveedor: el nombre del negocio o proveedor que emite la factura.
 - numero_factura: el número o consecutivo de la factura, tal como aparece.
 - monto: el valor TOTAL a pagar, como número sin puntos, comas ni símbolo de moneda (ejemplo: 150000, nunca "$150.000").
 - fecha_factura: la fecha de la factura en formato "YYYY-MM-DD". Si el año no se ve, asumí el año actual.
+- cufe: si está impreso el CUFE (96 letras y números), copialo exacto; si no se ve completo, null.
+- productos: cada renglón de producto de la factura (máximo 40), con su descripción tal como aparece, la cantidad y la unidad si se ven. Si no hay renglones legibles, [].
 Si algún dato no se ve con claridad, devolvé null para ese campo en vez de adivinar. No inventes datos.`;
 
 Deno.serve(async (req) => {
@@ -80,6 +90,19 @@ Deno.serve(async (req) => {
         numero_factura: typeof datos.numero_factura === "string" && datos.numero_factura.trim() ? datos.numero_factura.trim() : null,
         monto: typeof datos.monto === "number" && isFinite(datos.monto) ? datos.monto : null,
         fecha_factura: typeof datos.fecha_factura === "string" && /^\d{4}-\d{2}-\d{2}$/.test(datos.fecha_factura) ? datos.fecha_factura : null,
+        es_factura: typeof datos.es_factura === "boolean" ? datos.es_factura : null,
+        legible: typeof datos.legible === "boolean" ? datos.legible : null,
+        motivo: typeof datos.motivo === "string" && datos.motivo.trim() ? datos.motivo.trim().slice(0, 200) : null,
+        cufe: typeof datos.cufe === "string" && /^[0-9a-f]{96}$/i.test(datos.cufe.trim()) ? datos.cufe.trim().toLowerCase() : null,
+        productos: Array.isArray(datos.productos)
+          ? (datos.productos as Record<string, unknown>[]).slice(0, 40)
+              .filter((x) => x && typeof x.descripcion === "string" && x.descripcion.trim())
+              .map((x) => ({
+                descripcion: String(x.descripcion).trim().slice(0, 120),
+                cantidad: typeof x.cantidad === "number" && isFinite(x.cantidad) ? x.cantidad : null,
+                unidad: typeof x.unidad === "string" && x.unidad.trim() ? x.unidad.trim().slice(0, 20) : null,
+              }))
+          : [],
       },
     });
   } catch (e) {
