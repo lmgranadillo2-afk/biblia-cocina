@@ -1163,6 +1163,8 @@ nav.tabs button{position:relative;}
 .fac-visor-cont{display:flex; justify-content:center; align-items:flex-start; max-height:75vh; overflow:auto; background:var(--surface-2); border-radius:12px; padding:var(--space-2);}
 .fac-visor-img{max-width:100%; height:auto; border-radius:8px; box-shadow:var(--shadow-1);}
 .fac-visor-pdf{width:100%; height:72vh; border:0; border-radius:8px; background:var(--surface);}
+.fac-visor-paginas{display:flex; flex-direction:column; gap:var(--space-2); width:100%;}
+.fac-visor-paginas canvas{width:100%; height:auto; border-radius:8px; background:#FFFFFF; box-shadow:var(--shadow-1);}
 /* Recetas nuevas (solo super admin) */
 .rn-panel{position:fixed; inset:0; z-index:950; display:none; overflow-y:auto; background:var(--bg);}
 .rn-panel.open{display:block;}
@@ -4020,6 +4022,30 @@ function facVisorCerrar(){
   if(FAC_VISOR.url){ URL.revokeObjectURL(FAC_VISOR.url); FAC_VISOR.url = null; }
   const c = document.getElementById('facVisorCont'); if(c) c.innerHTML = '';
 }
+// pdf.js 3.11.174 desde cdnjs. El "worker" se carga como script normal (el CSP no deja workers de otro dominio),
+// así pdf.js trabaja en la página misma; para una factura de 1–3 hojas es suficiente.
+function cargarPdfJs(){
+  if(window.pdfjsLib && window.pdfjsWorker) return Promise.resolve();
+  const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  const cargar = src => new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('No cargó el visor de PDF')); document.head.appendChild(sc); });
+  return cargar(base + 'pdf.worker.min.js').then(() => cargar(base + 'pdf.min.js'))
+    .then(() => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'; });
+}
+async function facPdfEnHojas(blob, cont, sigue){
+  await cargarPdfJs();
+  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  const caja = document.createElement('div'); caja.className = 'fac-visor-paginas';
+  const ancho = Math.max(320, cont.clientWidth - 16) * Math.min(2, window.devicePixelRatio || 1);
+  for(let i = 1; i <= pdf.numPages; i++){
+    if(!sigue()) return;
+    const pag = await pdf.getPage(i), v1 = pag.getViewport({ scale: 1 }), vp = pag.getViewport({ scale: ancho / v1.width });
+    const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Hoja ' + i + ' de la factura');
+    await pag.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    if(i === 1){ cont.innerHTML = ''; cont.appendChild(caja); }
+    caja.appendChild(cv);
+  }
+}
 async function facVisorAbrir(f){
   let m = document.getElementById('facVisor');
   if(!m){
@@ -4052,9 +4078,15 @@ async function facVisorAbrir(f){
   const esPdf = data.type === 'application/pdf' || /\.pdf$/i.test(f.foto_path);
   const blob = esPdf && data.type !== 'application/pdf' ? new Blob([data], { type: 'application/pdf' }) : data;
   FAC_VISOR.url = URL.createObjectURL(blob); FAC_VISOR.nombre = facNombreArchivo(f);
+  bajar.disabled = false;
+  // Celulares (Android no muestra PDF dentro de la página): se dibuja cada hoja como imagen con pdf.js.
+  if(esPdf && (navigator.pdfViewerEnabled === false || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))){
+    cont.innerHTML = '<div class="empty-note">Abriendo la factura...</div>';
+    try { await facPdfEnHojas(blob, cont, () => m.classList.contains('open') && FAC_VISOR.f === f); return; }
+    catch(e){ console.warn('pdf.js no pudo mostrar la factura:', e); }
+  }
   cont.innerHTML = esPdf ? `<iframe class="fac-visor-pdf" title="Factura en PDF" src="${FAC_VISOR.url}"></iframe>`
     : `<img class="fac-visor-img" alt="Foto de la factura" src="${FAC_VISOR.url}">`;
-  bajar.disabled = false;
 }
 // Lo que revisó la app al subirla + novedades abiertas/resueltas, en una línea de badges.
 function facRevisionHtml(f, abiertas){
