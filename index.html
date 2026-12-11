@@ -2269,7 +2269,6 @@ nav.tabs button{position:relative;}
           <div id="facFotoPrevia" style="display:none; margin-top:8px;"><img alt="" style="max-width:160px; border-radius:8px; display:block;"></div>
           <div id="facFotoIA" class="empty-note" style="display:none; margin-top:6px;"></div>
           <div id="facQrInfo" class="empty-note" style="display:none; margin-top:6px;"></div>
-          <button type="button" class="btn btn-ghost btn-small" data-fac-escanear style="margin-top:6px;">Escanear QR de la DIAN con la cámara</button>
         </div>
 
         <details class="pren-sec" id="facDetalles" style="margin-top:12px;">
@@ -3626,7 +3625,9 @@ document.getElementById('facArea').addEventListener('change', () => {
 document.getElementById('facFoto').addEventListener('change', e => {
   const f = e.target.files && e.target.files[0];
   e.target.value = '';
-  if(!f) return;
+  if(f) facturasPonerFoto(f);
+});
+function facturasPonerFoto(f){
   FAC_FOTO = f;
   FAC_FOTO_SEQ++;
   const prev = document.getElementById('facFotoPrevia'), img = prev.querySelector('img');
@@ -3640,7 +3641,7 @@ document.getElementById('facFoto').addEventListener('change', e => {
   document.getElementById('facQrInfo').style.display = 'none';
   const pimg = document.querySelector('#facFotoPrevia img'); if(pimg) pimg.style.transform = '';
   if(/^image\//.test(f.type)){ facturasLeerQr(f, FAC_FOTO_SEQ); facturasProcesarFoto(f, FAC_FOTO_SEQ); }
-});
+}
 
 /* ---------- QR de la factura electrónica (DIAN): CUFE, número, fecha y total ---------- */
 // El QR trae líneas tipo "NumFac: ...", "FecFac: ...", "ValTolFac: ...", "CUFE: ..." y/o el enlace
