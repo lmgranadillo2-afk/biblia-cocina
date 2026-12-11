@@ -10831,7 +10831,7 @@ function diasParaEvento(fecha){
 
 // Semáforo: confirmado verde; pendiente azul (> 7 días), amarillo (≤ 7), rojo con pulso (≤ 3 o ya pasó).
 function eventoEstadoBadge(e){
-  if(e.estado === 'confirmado') return '<span class="badge ok">Confirmado</span>';
+  if(e.estado === 'confirmado') return '<span class="badge ok">Confirmado</span>' + ((e.cambios_confirmado || 0) > 0 ? ` <span class="badge warn" title="Se cambió ${e.cambios_confirmado} ${e.cambios_confirmado === 1 ? 'vez' : 'veces'} después de confirmado; ver Historial en el evento">Modificado</span>` : '');
   if(e.estado === 'cancelado') return '<span class="badge neutral">Cancelado</span>';
   if(e.estado !== 'pendiente') return '<span class="badge warn">Sin estado</span>';
   const dias = diasParaEvento(e.fecha);
@@ -11059,7 +11059,8 @@ function segAbrirFicha(id){
       const nuevoEstado = v('segEstado') || null;
       if(nuevoEstado && nuevoEstado !== e.estado){
         const cambio = { estado: nuevoEstado, estado_por: profile.name || session.user.email, estado_at: new Date().toISOString() };
-        const r2 = await supa.from('costeo_eventos').update(cambio).eq('id', id).select('id');
+        const r2 = await eventoUpdateConMotivo(id, cambio);
+        if(r2.error === 'cancelado'){ b.disabled = false; renderCosteoEventosList(); return; }
         if(r2.error || !(r2.data || []).length){ b.disabled = false; showToast('El seguimiento se guardó, pero el estado no: ' + (r2.error ? r2.error.message : 'sin permiso'), 'danger'); renderCosteoEventosList(); return; }
         Object.assign(e, cambio);
       }
@@ -11305,7 +11306,7 @@ function openCosteoEvento(id){
   const e = id ? COSTEO_EVENTOS.find(x=>x.id===id) : null;
   costeoEventoDraft = e ? {
     id: e.id, nombre: e.nombre, cliente: e.cliente || '', fecha: e.fecha || '', invitados: e.invitados || 0, notas: e.notas || '', horario: e.horario || '',
-    estado: e.estado || null, estadoOriginal: e.estado || null,
+    estado: e.estado || null, estadoOriginal: e.estado || null, cambios_confirmado: e.cambios_confirmado || 0,
     tiempos: (e.tiempos||[]).map(t=>({ ...t, opciones: (t.opciones||[]).map(o=>({...o})) })),
     items: (e.items||[]).map(i=>({...i})), personal: (e.personal||[]).map(p=>({...p})), otros: (e.otros||[]).map(o=>({...o})),
     margen_personal_pct: e.margen_personal_pct ?? 40, descuento_tipo: e.descuento_tipo || 'pct', descuento_valor: e.descuento_valor || 0,
@@ -11320,7 +11321,7 @@ function openCosteoEvento(id){
     items: [], personal: [], otros: [],
     margen_personal_pct: 40, descuento_tipo: 'pct', descuento_valor: 0, servicio_pct: 10, impoconsumo_pct: 8, anticipo_pct: 50,
     version_calculo: 2, iva_extras_pct: 19,
-    encargado: '', comision_pct: 0,
+    encargado: profile.name || session.user.email, comision_pct: 0,   // responsable = sesión iniciada (la base lo exige)
     // En un restaurante el evento es de ese restaurante; en Eventos se elige.
     restaurante_id: esHub() ? null : currentLocation.id
   };
@@ -11547,12 +11548,13 @@ function renderCosteoEventoForm(){
       ${pctRow('Anticipo (%)', 'evAnticipo', d.anticipo_pct).replace('justify-content:space-between;', 'justify-content:space-between; margin-bottom:0;')}
     </div>
 
-    ${isAdminRole() ? `
-    <div class="section-label">Encargado del evento (interno)</div>
+    <div class="section-label">Responsable del evento</div>
     <div class="obs-form">
-      <div class="field"><label class="field-label">Encargado</label><input type="text" id="evEncargado" value="${escapeHtml(d.encargado)}" placeholder="Nombre de quien gestiona el evento"></div>
-      ${pctRow('Comisión (% sobre el costo de la carta)', 'evComision', d.comision_pct).replace('justify-content:space-between;', 'justify-content:space-between; margin-bottom:0;')}
-    </div>` : ''}
+      <div class="field"${isAdminRole() ? '' : ' style="margin-bottom:0;"'}><label class="field-label">Responsable (quien monta el evento)</label><input type="text" id="evEncargado" value="${escapeHtml(d.encargado || 'Sin responsable')}" readonly aria-readonly="true" data-siempre-bloqueado title="Es la persona con la sesión iniciada al crear el evento; no se puede cambiar">
+        <span class="field-help">${d.id ? 'Lo fija la sesión con la que se creó el evento; no se cambia.' : 'Eres tú (la sesión iniciada). Queda fijo al crear el evento.'}</span></div>
+      ${isAdminRole() ? pctRow('Comisión (% sobre el costo de la carta)', 'evComision', d.comision_pct).replace('justify-content:space-between;', 'justify-content:space-between; margin-bottom:0;') : ''}
+    </div>
+    ${d.id && (d.cambios_confirmado || 0) > 0 ? `<button class="btn btn-ghost btn-block" id="evHistorial" style="margin-bottom:10px;">Historial de cambios después de confirmar (${d.cambios_confirmado})</button>` : ''}
 
     <div class="section-label">Cotización</div>
     ${plantillaCotizacion(d) ? `
@@ -11578,7 +11580,8 @@ function renderCosteoEventoForm(){
       <button class="btn btn-accent btn-block" id="evSave">${editing ? 'Guardar cambios' : 'Crear evento'}</button>
       <button class="btn btn-ghost btn-block" id="evCancel">Cancelar</button>
     </div>
-    ${editing ? '<button class="btn btn-ghost btn-block" id="evDelete" style="margin-top:10px;">Eliminar evento</button>' : ''}
+    ${editing && (d.estadoOriginal !== 'confirmado' || profile.is_super_admin) ? '<button class="btn btn-ghost btn-block" id="evDelete" style="margin-top:10px;">Eliminar evento</button>' : ''}
+    ${editing && d.estadoOriginal === 'confirmado' && !profile.is_super_admin ? '<div class="empty-note" style="margin-top:10px;">Un evento confirmado no se borra: si no se hace, cámbialo a <b>Cancelado</b>.</div>' : ''}
   `;
 
   const bindText = (id, key) => document.getElementById(id).addEventListener('input', e=>{ d[key] = e.target.value; });
@@ -11610,6 +11613,8 @@ function renderCosteoEventoForm(){
   if(docBtn) docBtn.addEventListener('click', ()=>eventoDocumentoCompleto(d));
   const actaBtn = document.getElementById('evActa');
   if(actaBtn) actaBtn.addEventListener('click', () => actaAbrir(d));
+  const histBtn = document.getElementById('evHistorial');
+  if(histBtn) histBtn.addEventListener('click', () => eventoHistorialAbrir(d.id, d.nombre));
   const descBtn = document.getElementById('evDocDescargar');
   if(descBtn) descBtn.addEventListener('click', async e=>{
     const btn = e.currentTarget, texto = btn.textContent;
@@ -11620,7 +11625,6 @@ function renderCosteoEventoForm(){
   });
   document.getElementById('evExpTxt').addEventListener('click', async ()=>{ await eventoCopiarTexto(d); showToast('Cotización copiada: pegala en Canva'); });
   if(isAdminRole()){
-    document.getElementById('evEncargado').addEventListener('input', e=>{ d.encargado = e.target.value; updateEventoPreview(); });
     bindNum('evComision', 'comision_pct');
   }
 
@@ -11769,7 +11773,8 @@ function renderCosteoEventoForm(){
     }
     let error;
     if(d.id){
-      ({ error } = await supa.from('costeo_eventos').update(payload).eq('id', d.id));
+      ({ error } = await eventoUpdateConMotivo(d.id, payload));
+      if(error === 'cancelado') return;
     } else {
       // location_id = punto donde se creó (Eventos o el restaurante).
       ({ error } = await supa.from('costeo_eventos').insert({ ...payload, location_id: currentLocation.id, created_by: session.user.id }));
@@ -11792,6 +11797,63 @@ function renderCosteoEventoForm(){
 
   updateEventoPreview();
   eventoFormSoloLectura();
+}
+
+/* ---------- Cambios a eventos confirmados (sql/eventos_seguridad_cambios.sql, 11 dic) ----------
+   La base exige motivo al cambiar un evento confirmado, guarda el historial y avisa al chat del restaurante.
+   Primero se intenta sin motivo: si no cambió nada no se pregunta; si la base lo pide, se pregunta y se reintenta. */
+async function eventoUpdateConMotivo(id, payload){
+  let r = await supa.from('costeo_eventos').update(payload).eq('id', id).select('id');
+  if(!r.error || !/motivo del cambio/i.test(r.error.message || '')) return r;
+  const motivo = (prompt('Este evento ya está CONFIRMADO. Escribe el motivo del cambio (queda en el historial y se avisa al restaurante):') || '').trim();
+  if(!motivo){ showToast('No se guardó: falta el motivo del cambio', 'warn'); return { error: 'cancelado' }; }
+  return await supa.from('costeo_eventos').update({ ...payload, cambio_motivo: motivo }).eq('id', id).select('id');
+}
+function eventoHistorialValor(v){
+  if(v === null || v === undefined) return 'vacío';
+  if(typeof v === 'boolean') return v ? 'sí' : 'no';
+  if(typeof v === 'object') return Array.isArray(v) ? v.length + ' líneas' : 'cambió';
+  if(/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return fmtFecha(v);
+  const loc = typeof restauranteDe === 'function' && /^[0-9a-f-]{36}$/i.test(String(v)) ? restauranteDe(v) : null;
+  return loc ? loc.name : String(v);
+}
+async function eventoHistorialAbrir(id, nombre){
+  let m = document.getElementById('evHistModal');
+  if(!m){
+    m = document.createElement('div'); m.id = 'evHistModal'; m.className = 'modal-overlay';
+    m.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="evHistTit" style="max-width:min(560px,96vw); width:100%; max-height:86vh; overflow-y:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;"><h3 id="evHistTit" style="margin:0;">Historial de cambios</h3><button type="button" class="btn btn-secondary btn-small" id="evHistCerrar">Cerrar</button></div>
+      <div id="evHistCuerpo"></div></div>`;
+    document.body.appendChild(m);
+    document.getElementById('evHistCerrar').addEventListener('click', () => m.classList.remove('open'));
+    m.addEventListener('click', e => { if(e.target === m) m.classList.remove('open'); });
+  }
+  const cuerpo = document.getElementById('evHistCuerpo');
+  document.getElementById('evHistTit').textContent = 'Historial de cambios · ' + (nombre || 'evento');
+  cuerpo.innerHTML = '<div class="empty-note">Cargando...</div>';
+  m.classList.add('open');
+  const { data, error } = await supa.from('eventos_cambios').select('*').eq('evento_id', id).order('created_at', { ascending: false }).limit(500);
+  if(error){ cuerpo.innerHTML = `<div class="empty-note">No se pudo cargar: ${escapeHtml(error.message)}</div>`; return; }
+  if(!data.length){ cuerpo.innerHTML = '<div class="empty-note">Sin cambios después de confirmar.</div>'; return; }
+  // Agrupa por guardado (misma persona y mismo momento).
+  const grupos = [];
+  data.forEach(c => {
+    const k = c.created_at + '|' + (c.usuario_nombre || '') + '|' + c.tabla;
+    let g = grupos.find(x => x.k === k);
+    if(!g){ g = { k, c, filas: [] }; grupos.push(g); }
+    g.filas.push(c);
+  });
+  cuerpo.innerHTML = grupos.map(g => {
+    const cuando = new Date(g.c.created_at).toLocaleString('es-CO', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return `<div class="obs-form" style="margin-bottom:10px;">
+      <div style="font-weight:600;">${escapeHtml(g.c.usuario_nombre || '—')} · ${escapeHtml(cuando)}${g.c.tabla === 'eventos_seguimiento' ? ' <span class="badge info">Seguimiento</span>' : ''}</div>
+      <ul style="margin:6px 0; padding-left:18px;">${g.filas.map(f => {
+        const lista = (f.antes && typeof f.antes === 'object') || (f.despues && typeof f.despues === 'object');
+        return `<li><b>${escapeHtml(f.etiqueta || f.campo)}</b>: ${lista ? 'cambió' : escapeHtml(eventoHistorialValor(f.antes)) + ' → ' + escapeHtml(eventoHistorialValor(f.despues))}</li>`;
+      }).join('')}</ul>
+      ${g.c.motivo ? `<div class="field-help">Motivo: ${escapeHtml(g.c.motivo)}</div>` : ''}
+    </div>`;
+  }).join('');
 }
 
 // Quien no puede editar eventos ve el mismo formulario bloqueado: puede revisar el menú y la cotización
@@ -12031,7 +12093,7 @@ async function actaDescargarPdf(d, a){
 function eventoFormSoloLectura(){
   if(eventosPuedeEditar()) return;
   const body = document.getElementById('costeoDetailBody');
-  const libres = new Set(['evCancel', 'evDocDescargar', 'evDocCompleto', 'evExpPng', 'evExpPdf', 'evExpTxt', 'evActa']);
+  const libres = new Set(['evCancel', 'evDocDescargar', 'evDocCompleto', 'evExpPng', 'evExpPdf', 'evExpTxt', 'evActa', 'evHistorial']);
   body.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
   body.querySelectorAll('button').forEach(b => { if(!libres.has(b.id)) b.disabled = true; });
   ['evSave', 'evDelete'].forEach(id => { const b = document.getElementById(id); if(b) b.style.display = 'none'; });
@@ -14363,6 +14425,10 @@ async function loadUsers(){
           <input type="checkbox" data-shows-for="${u.id}" ${u.es_shows?'checked':''}>
           Shows
         </label>
+        <label class="chip-check" title="Crea y edita eventos, seguimiento comercial, actas y montajes (además debe tener acceso al punto Eventos)">
+          <input type="checkbox" data-eventos-for="${u.id}" ${u.edita_seguimiento_eventos?'checked':''}>
+          Eventos (edita)
+        </label>
         <button class="btn btn-secondary btn-small" data-save-role="${u.id}">Guardar</button>
         <button class="btn btn-ghost btn-small" data-pass-abrir="${u.id}">Cambiar contraseña</button>
       </div>
@@ -14394,6 +14460,7 @@ async function loadUsers(){
       const newMercadeo = wrap.querySelector(`[data-mercadeo-for="${id}"]`).checked;
       const newInformes = wrap.querySelector(`[data-informes-for="${id}"]`).checked;
       const newShows = wrap.querySelector(`[data-shows-for="${id}"]`).checked;
+      const newEventos = wrap.querySelector(`[data-eventos-for="${id}"]`).checked;
       if(id === session.user.id && newRole !== 'admin'){
         showToast('No puedes quitarte tu propio rol de admin desde aquí');
         select.value = 'admin';
@@ -14404,7 +14471,7 @@ async function loadUsers(){
         superCb.checked = true;
         return;
       }
-      const { error } = await supa.from('profiles').update({ role: newRole, is_super_admin: newSuper, es_rrhh: newRrhh, es_facturas: newFacturas, es_mercadeo: newMercadeo, es_informes: newInformes, es_shows: newShows }).eq('id', id);
+      const { error } = await supa.from('profiles').update({ role: newRole, is_super_admin: newSuper, es_rrhh: newRrhh, es_facturas: newFacturas, es_mercadeo: newMercadeo, es_informes: newInformes, es_shows: newShows, edita_seguimiento_eventos: newEventos }).eq('id', id);
       if(error){ showToast('Error al actualizar: ' + error.message); return; }
       showToast('Usuario actualizado');
     });
