@@ -1163,6 +1163,10 @@ nav.tabs button{position:relative;}
 .fac-visor-cont{display:flex; justify-content:center; align-items:flex-start; max-height:75vh; overflow:auto; background:var(--surface-2); border-radius:12px; padding:var(--space-2);}
 .fac-visor-img{max-width:100%; height:auto; border-radius:8px; box-shadow:var(--shadow-1);}
 .fac-visor-pdf{width:100%; height:72vh; border:0; border-radius:8px; background:var(--surface);}
+.modal-box.fac-escaner{max-width:min(520px, 96vw); width:100%; padding:var(--space-4);}
+.fac-escaner-video{position:relative; width:100%; aspect-ratio:3 / 4; background:#000; border-radius:12px; overflow:hidden; margin-bottom:var(--space-2);}
+.fac-escaner-video video{width:100%; height:100%; object-fit:cover;}
+.fac-escaner-marco{position:absolute; inset:18%; border:3px solid #FFFFFF; border-radius:12px; box-shadow:0 0 0 9999px rgba(0,0,0,.35);}
 .fac-visor-paginas{display:flex; flex-direction:column; gap:var(--space-2); width:100%;}
 .fac-visor-paginas canvas{width:100%; height:auto; border-radius:8px; background:#FFFFFF; box-shadow:var(--shadow-1);}
 /* Recetas nuevas (solo super admin) */
@@ -2265,6 +2269,7 @@ nav.tabs button{position:relative;}
           <div id="facFotoPrevia" style="display:none; margin-top:8px;"><img alt="" style="max-width:160px; border-radius:8px; display:block;"></div>
           <div id="facFotoIA" class="empty-note" style="display:none; margin-top:6px;"></div>
           <div id="facQrInfo" class="empty-note" style="display:none; margin-top:6px;"></div>
+          <button type="button" class="btn btn-ghost btn-small" data-fac-escanear style="margin-top:6px;">Escanear QR de la DIAN con la cámara</button>
         </div>
 
         <details class="pren-sec" id="facDetalles" style="margin-top:12px;">
@@ -3631,7 +3636,7 @@ document.getElementById('facFoto').addEventListener('change', e => {
   let nameTag = prev.querySelector('.fac-foto-nombre');
   if(!nameTag){ nameTag = document.createElement('div'); nameTag.className = 'fac-foto-nombre empty-note'; prev.appendChild(nameTag); }
   nameTag.textContent = f.name;
-  FAC_QR = {}; FAC_IA = null; FAC_GIRO = { grados: 0, fuente: null };
+  FAC_QR = {}; FAC_IA = null; FAC_GIRO = { grados: 0, fuente: null }; FAC_QR_DIAG = {};
   document.getElementById('facQrInfo').style.display = 'none';
   const pimg = document.querySelector('#facFotoPrevia img'); if(pimg) pimg.style.transform = '';
   if(/^image\//.test(f.type)){ facturasLeerQr(f, FAC_FOTO_SEQ); facturasProcesarFoto(f, FAC_FOTO_SEQ); }
@@ -3640,7 +3645,7 @@ document.getElementById('facFoto').addEventListener('change', e => {
 /* ---------- QR de la factura electrónica (DIAN): CUFE, número, fecha y total ---------- */
 // El QR trae líneas tipo "NumFac: ...", "FecFac: ...", "ValTolFac: ...", "CUFE: ..." y/o el enlace
 // https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=<CUFE>. El CUFE (o CUDE) son 96 caracteres hex.
-let FAC_QR = {}, FAC_IA = null, FAC_GIRO = { grados: 0, fuente: null };
+let FAC_QR = {}, FAC_IA = null, FAC_GIRO = { grados: 0, fuente: null }, FAC_QR_DIAG = {};
 const DIAN_URL = cufe => 'https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=' + encodeURIComponent(cufe);
 function facQrTexto(t){
   t = String(t || '');
@@ -3676,50 +3681,159 @@ function facContraste(img){
   for(let i = 0; i < d.length; i += 4){ const g = Math.max(0, Math.min(255, (d[i] - lo) * k)); d[i] = d[i+1] = d[i+2] = g; }
   return img;
 }
+// ZXing (zxing-cpp en WebAssembly, el mismo motor de las apps de QR): lee QR densos como el de la DIAN.
+// El .wasm se baja de jsdelivr (vercel.json: 'wasm-unsafe-eval' y connect-src jsdelivr).
+const ZXING_BASE = 'https://cdn.jsdelivr.net/npm/zxing-wasm@2.1.2/dist/';
+let ZXING_LISTO = null;
+function cargarZxing(){
+  if(ZXING_LISTO) return ZXING_LISTO;
+  ZXING_LISTO = new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = ZXING_BASE + 'iife/reader/index.js';
+    sc.onload = () => {
+      try {
+        window.ZXingWASM.prepareZXingModule({ overrides: { locateFile: (path, prefix) => path.endsWith('.wasm') ? ZXING_BASE + 'reader/' + path : prefix + path }, fireImmediately: true });
+        res(window.ZXingWASM);
+      } catch(e){ rej(e); }
+    };
+    sc.onerror = () => rej(new Error('No cargó el lector de QR'));
+    document.head.appendChild(sc);
+  }).catch(e => { ZXING_LISTO = null; throw e; });
+  return ZXING_LISTO;
+}
+const ZXING_OPC = { formats: ['QRCode'], tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: 4 };
+function facZxingResultado(lista){
+  const ok = (lista || []).filter(x => x.isValid && x.text);
+  const r = ok.find(x => facQrTexto(x.text).cufe) || ok[0];
+  if(!r) return null;
+  const pos = r.position || {};
+  return { texto: r.text, giro: facQrGiro(pos.topLeft, pos.topRight) };
+}
+// Busca el QR en la foto ORIGINAL (no la reducida): 1) lector del navegador (Android), 2) ZXing,
+// 3) jsQR por partes si ZXing no carga. Devuelve { texto, giro, lector, px } (giro horario del QR, para enderezar).
 async function facQrDeFoto(file){
   const bmp = await createImageBitmap(file);
-  let respaldo = null;
+  const px = bmp.width + '×' + bmp.height;
   const bueno = r => r && r.texto && facQrTexto(r.texto).cufe;
+  let respaldo = null;
   if('BarcodeDetector' in window){
     try {
       const det = new BarcodeDetector({ formats: ['qr_code'] });
       for(const c of (await det.detect(bmp)) || []){
         const pts = c.cornerPoints || [];
-        const r = { texto: c.rawValue, giro: facQrGiro(pts[0], pts[1]) };
+        const r = { texto: c.rawValue, giro: facQrGiro(pts[0], pts[1]), lector: 'nativo', px };
         if(bueno(r)) return r; if(r.texto && !respaldo) respaldo = r;
       }
     } catch(e){}
   }
+  try {
+    const Z = await cargarZxing();
+    const r = facZxingResultado(await Z.readBarcodes(file, ZXING_OPC));
+    if(r){ Object.assign(r, { lector: 'zxing', px }); if(bueno(r)) return r; if(!respaldo) respaldo = r; }
+    // QR pequeño en la foto: ZXing por partes de abajo hacia arriba, a resolución completa.
+    const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+    const W = bmp.width, H = bmp.height;
+    for(const fy of [0.5, 0.25, 0]) for(const fx of [0, 0.5, 0.25]){
+      await new Promise(res => setTimeout(res, 0));
+      const sw = W * 0.5, sh = H * 0.5, k = Math.min(1, 2000 / Math.max(sw, sh));
+      cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+      ctx.drawImage(bmp, fx * W, fy * H, sw, sh, 0, 0, cv.width, cv.height);
+      const t = facZxingResultado(await Z.readBarcodes(ctx.getImageData(0, 0, cv.width, cv.height), ZXING_OPC));
+      if(t){ Object.assign(t, { lector: 'zxing', px }); if(bueno(t)) return t; if(!respaldo) respaldo = t; }
+    }
+    return respaldo || { texto: '', giro: 0, lector: 'zxing', px };
+  } catch(e){
+    console.warn('ZXing no disponible, se usa jsQR:', e);
+  }
+  // Respaldo: jsQR (más débil con QR densos).
   await cargarJsQr();
   const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
   const probar = (sx, sy, sw, sh, lado, contraste) => {
-    const k = lado / Math.max(sw, sh);
+    const k = Math.min(1, lado / Math.max(sw, sh));
     cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
     ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
     let img = ctx.getImageData(0, 0, cv.width, cv.height);
     if(contraste) img = facContraste(img);
     const q = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
-    return q && q.data ? { texto: q.data, giro: facQrGiro(q.location.topLeftCorner, q.location.topRightCorner) } : null;
+    return q && q.data ? { texto: q.data, giro: facQrGiro(q.location.topLeftCorner, q.location.topRightCorner), lector: 'jsqr', px } : null;
   };
-  const W = bmp.width, H = bmp.height, pausa = () => new Promise(r => setTimeout(r, 0));
-  // Foto entera en varios tamaños (sin ampliar), luego con contraste.
-  const intentos = [];
-  for(const lado of [1600, 1000, 2400]) intentos.push([0, 0, W, H, Math.min(lado, Math.max(W, H)), false]);
-  intentos.push([0, 0, W, H, Math.min(1600, Math.max(W, H)), true]);
-  // Partes de la foto ampliadas (mitades y tercios, con traslape), con contraste.
-  for(const t of [0.5, 0.36]){
-    const pasos = t === 0.5 ? [0, 0.25, 0.5] : [0, 0.32, 0.64];
-    // De abajo hacia arriba: el QR de la DIAN casi siempre está en la parte de abajo.
-    for(const fy of pasos.slice().reverse()) for(const fx of pasos) intentos.push([fx * W, fy * H, t * W, t * H, 1200, true]);
-  }
+  const W = bmp.width, H = bmp.height, intentos = [[0, 0, W, H, 2400, false], [0, 0, W, H, 1600, true]];
+  for(const fy of [0.64, 0.32, 0]) for(const fx of [0, 0.32, 0.64]) intentos.push([fx * W, fy * H, 0.36 * W, 0.36 * H, 1600, true]);
   for(const a of intentos){
-    await pausa();
+    await new Promise(r => setTimeout(r, 0));
     let r = null; try { r = probar(...a); } catch(e){}
     if(bueno(r)) return r;
     if(r && r.texto && !respaldo) respaldo = r;
   }
-  return respaldo || { texto: '', giro: 0 };
+  return respaldo || { texto: '', giro: 0, lector: 'jsqr', px };
 }
+
+/* ---------- Escanear el QR con la cámara en vivo (como una app de QR) ---------- */
+const FAC_ESC = { stream: null, activo: false };
+function facEscanerCerrar(){
+  FAC_ESC.activo = false;
+  if(FAC_ESC.stream){ FAC_ESC.stream.getTracks().forEach(t => t.stop()); FAC_ESC.stream = null; }
+  const m = document.getElementById('facEscaner'); if(m) m.classList.remove('open');
+}
+async function facEscanerAbrir(){
+  let m = document.getElementById('facEscaner');
+  if(!m){
+    m = document.createElement('div'); m.id = 'facEscaner'; m.className = 'modal-overlay';
+    m.innerHTML = `<div class="modal-box fac-escaner" role="dialog" aria-modal="true" aria-labelledby="facEscTit">
+        <div class="fac-visor-cab"><h3 id="facEscTit">Escanear QR de la DIAN</h3><button type="button" class="btn btn-secondary btn-small" id="facEscCerrar">Cancelar</button></div>
+        <div class="fac-escaner-video"><video id="facEscVideo" playsinline muted></video><div class="fac-escaner-marco" aria-hidden="true"></div></div>
+        <div class="empty-note" id="facEscMsg" aria-live="polite">Acerca el celular al código QR de la factura hasta que se vea grande y nítido.</div></div>`;
+    document.body.appendChild(m);
+    document.getElementById('facEscCerrar').addEventListener('click', facEscanerCerrar);
+    m.addEventListener('click', e => { if(e.target === m) facEscanerCerrar(); });
+  }
+  const msg = document.getElementById('facEscMsg'), video = document.getElementById('facEscVideo');
+  msg.textContent = 'Abriendo la cámara...';
+  m.classList.add('open');
+  try {
+    FAC_ESC.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+  } catch(e){ msg.textContent = 'No se pudo abrir la cámara: ' + (e.message || e) + '. Revisa el permiso de cámara del navegador.'; return; }
+  video.srcObject = FAC_ESC.stream; await video.play().catch(() => {});
+  msg.textContent = 'Acerca el celular al código QR de la factura hasta que se vea grande y nítido.';
+  FAC_ESC.activo = true;
+  let det = null; if('BarcodeDetector' in window){ try { det = new BarcodeDetector({ formats: ['qr_code'] }); } catch(e){} }
+  let Z = null; if(!det){ try { Z = await cargarZxing(); } catch(e){ msg.textContent = 'No cargó el lector de QR. Revisa la conexión.'; } }
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+  while(FAC_ESC.activo && m.classList.contains('open')){
+    await new Promise(r => setTimeout(r, 250));
+    if(!video.videoWidth) continue;
+    let texto = '';
+    try {
+      if(det){ const r = await det.detect(video); const c = (r || []).find(x => facQrTexto(x.rawValue).cufe) || (r || [])[0]; texto = c ? c.rawValue : ''; }
+      else if(Z){
+        cv.width = video.videoWidth; cv.height = video.videoHeight; ctx.drawImage(video, 0, 0);
+        const r = facZxingResultado(await Z.readBarcodes(ctx.getImageData(0, 0, cv.width, cv.height), { formats: ['QRCode'], tryHarder: true, maxNumberOfSymbols: 2 }));
+        texto = r ? r.texto : '';
+      }
+    } catch(e){}
+    if(!texto) continue;
+    if(!facQrTexto(texto).cufe){ msg.textContent = 'Ese QR no es el de la DIAN (no trae CUFE). Apunta al QR de la factura electrónica.'; continue; }
+    if(navigator.vibrate) navigator.vibrate(120);
+    facEscanerCerrar();
+    facAplicarQr(texto, 'camara');
+    return;
+  }
+}
+// Llena el formulario con lo que trae el QR (de la foto o de la cámara).
+function facAplicarQr(texto, lector){
+  const info = document.getElementById('facQrInfo');
+  const r = facQrTexto(texto);
+  info.style.display = 'block';
+  if(!r.cufe){ info.innerHTML = 'No se pudo leer el código QR de la DIAN en la foto. <button type="button" class="btn btn-secondary btn-small" data-fac-escanear>Escanear el QR con la cámara</button> o escribe el CUFE en "Más detalles".'; return false; }
+  FAC_QR = Object.assign(r, { lector });
+  document.getElementById('facCufe').value = r.cufe;
+  const set = (id, v) => { const el = document.getElementById(id); if(v != null && v !== '' && !el.value.trim()){ el.value = v; return true; } return false; };
+  set('facNumero', r.numero); set('facMonto', r.total);
+  if(r.fecha) document.getElementById('facFecha').value = r.fecha;
+  const det = document.getElementById('facDetalles'); if(det) det.open = true;
+  info.innerHTML = (FAC_GIRO.grados ? 'Foto enderezada. ' : '') + 'Código QR de la DIAN leído: CUFE guardado' + (r.numero ? ', factura ' + escapeHtml(r.numero) : '') + (r.total ? ', total ' + escapeHtml(fmtMoney(r.total)) : '') + '.';
+  return true;
+}
+document.addEventListener('click', e => { if(e.target.closest('[data-fac-escanear]')) facEscanerAbrir(); });
 // Gira una foto JPEG (grados en sentido horario) y devuelve otro JPEG.
 function facRotarJpeg(blob, grados){
   if(!grados) return Promise.resolve(blob);
@@ -3749,18 +3863,11 @@ async function facturasLeerQr(file, miSeq){
   info.style.display = 'block';
   info.textContent = 'Buscando el código QR de la DIAN...';
   let q = { texto: '', giro: 0 };
-  try { q = await facQrDeFoto(file); } catch(e){}
+  try { q = await facQrDeFoto(file); } catch(e){ console.warn('QR:', e); }
   if(miSeq !== FAC_FOTO_SEQ) return;
-  const r = facQrTexto(q.texto);
-  if(q.texto) facPonerGiro((360 - q.giro) % 360, 'qr');
-  if(!r.cufe){ info.textContent = 'No se encontró el código QR de la DIAN en la foto. Si es factura electrónica, puedes escribir el CUFE en "Más detalles".'; return; }
-  FAC_QR = r;
-  document.getElementById('facCufe').value = r.cufe;
-  const set = (id, v) => { const el = document.getElementById(id); if(v != null && v !== '' && !el.value.trim()){ el.value = v; return true; } return false; };
-  set('facNumero', r.numero); set('facMonto', r.total);
-  if(r.fecha) document.getElementById('facFecha').value = r.fecha;
-  const det = document.getElementById('facDetalles'); if(det) det.open = true;
-  info.innerHTML = (FAC_GIRO.grados ? 'Foto enderezada. ' : '') + 'Código QR de la DIAN leído: CUFE guardado' + (r.numero ? ', factura ' + escapeHtml(r.numero) : '') + (r.total ? ', total ' + escapeHtml(fmtMoney(r.total)) : '') + '.';
+  FAC_QR_DIAG = { lector: q.lector || null, px: q.px || null };
+  if(q.texto && facQrTexto(q.texto).cufe) facPonerGiro((360 - q.giro) % 360, 'qr');
+  facAplicarQr(q.texto, q.lector);
 }
 
 function blobToBase64(blob){
@@ -3929,7 +4036,7 @@ document.getElementById('facGuardar').addEventListener('click', async () => {
   const verificacion = {
     ia: ia ? (ia.es_factura === false ? 'no_es_factura' : ia.legible === false ? 'ilegible' : ia.es_factura ? 'ok' : 'sin_dato') : null,
     ia_motivo: ia && ia.motivo || null,
-    qr: !!FAC_QR.cufe,
+    qr: !!FAC_QR.cufe, qr_lector: FAC_QR.lector || FAC_QR_DIAG.lector || null, foto_px: FAC_QR_DIAG.px || null,
     proveedor_pedido: provPedido,
     productos: ia && Array.isArray(ia.productos) ? ia.productos : []
   };
