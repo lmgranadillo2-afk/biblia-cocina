@@ -4440,6 +4440,8 @@ async function pickAreaForLocation(loc){
       return;
     }
     areas = (data || []).map(r => r.areas).filter(a => a && a.location_id === loc.id);
+    // Puntos centrales (Eventos / Admin): no se trabaja por área; con acceso al punto basta, entra con su área.
+    if(areas.length === 0 && (loc.slug === 'eventos' || loc.slug === 'admin')) areas = await areaCualquieraDe(loc.id);
   }
 
   if(areas.length === 0){
@@ -14473,6 +14475,15 @@ async function loadUsers(){
       }
       const { error } = await supa.from('profiles').update({ role: newRole, is_super_admin: newSuper, es_rrhh: newRrhh, es_facturas: newFacturas, es_mercadeo: newMercadeo, es_informes: newInformes, es_shows: newShows, edita_seguimiento_eventos: newEventos }).eq('id', id);
       if(error){ showToast('Error al actualizar: ' + error.message); return; }
+      // Eventos (edita): acceso al punto Eventos y a sus áreas, para que entre directo sin pedir área.
+      if(newEventos){
+        const { data: ev } = await supa.from('locations').select('id').eq('slug', 'eventos').maybeSingle();
+        if(ev){
+          await supa.from('user_locations').insert({ user_id: id, location_id: ev.id });   // si ya lo tenía, falla sin importar
+          const { data: evAreas } = await supa.from('areas').select('id').eq('location_id', ev.id);
+          for(const x of (evAreas || [])) await supa.from('user_areas').insert({ user_id: id, area_id: x.id });
+        }
+      }
       showToast('Usuario actualizado');
     });
   });
