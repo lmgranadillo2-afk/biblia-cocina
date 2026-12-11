@@ -25,7 +25,7 @@ const MODELO = "claude-haiku-5-5";
 const PROMPT = `Esta es una foto que alguien tomó como factura de compra de un restaurante en Colombia. Leé la imagen y
 devolvé SOLO un JSON (sin texto adicional, sin markdown, sin explicación) con esta forma exacta:
 {"es_factura": boolean, "legible": boolean, "motivo": string o null, "proveedor": string o null, "numero_factura": string o null,
- "monto": number o null, "fecha_factura": string o null, "cufe": string o null,
+ "monto": number o null, "fecha_factura": string o null, "cufe": string o null, "rotacion": 0 | 90 | 180 | 270,
  "productos": [{"descripcion": string, "cantidad": number o null, "unidad": string o null}]}
 
 - es_factura: true si la foto es una factura de venta, factura electrónica o cuenta de cobro de un proveedor. false si es otra cosa
@@ -37,6 +37,7 @@ devolvé SOLO un JSON (sin texto adicional, sin markdown, sin explicación) con 
 - monto: el valor TOTAL a pagar, como número sin puntos, comas ni símbolo de moneda (ejemplo: 150000, nunca "$150.000").
 - fecha_factura: la fecha de la factura en formato "YYYY-MM-DD". Si el año no se ve, asumí el año actual.
 - cufe: si está impreso el CUFE (96 letras y números), copialo exacto; si no se ve completo, null.
+- rotacion: cuántos grados hay que girar la foto EN SENTIDO HORARIO para que el texto de la factura quede derecho (0 si ya está derecho; 90, 180 o 270 si está de lado o al revés).
 - productos: cada renglón de producto de la factura (máximo 40), con su descripción tal como aparece, la cantidad y la unidad si se ven. Si no hay renglones legibles, [].
 Si algún dato no se ve con claridad, devolvé null para ese campo en vez de adivinar. No inventes datos.`;
 
@@ -92,6 +93,7 @@ Deno.serve(async (req) => {
         fecha_factura: typeof datos.fecha_factura === "string" && /^\d{4}-\d{2}-\d{2}$/.test(datos.fecha_factura) ? datos.fecha_factura : null,
         es_factura: typeof datos.es_factura === "boolean" ? datos.es_factura : null,
         legible: typeof datos.legible === "boolean" ? datos.legible : null,
+        rotacion: [90, 180, 270].includes(Number(datos.rotacion)) ? Number(datos.rotacion) : 0,
         motivo: typeof datos.motivo === "string" && datos.motivo.trim() ? datos.motivo.trim().slice(0, 200) : null,
         cufe: typeof datos.cufe === "string" && /^[0-9a-f]{96}$/i.test(datos.cufe.trim()) ? datos.cufe.trim().toLowerCase() : null,
         productos: Array.isArray(datos.productos)
