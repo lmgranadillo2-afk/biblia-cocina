@@ -11308,7 +11308,7 @@ function openCosteoEvento(id){
   const e = id ? COSTEO_EVENTOS.find(x=>x.id===id) : null;
   costeoEventoDraft = e ? {
     id: e.id, nombre: e.nombre, cliente: e.cliente || '', fecha: e.fecha || '', invitados: e.invitados || 0, notas: e.notas || '', horario: e.horario || '',
-    estado: e.estado || null, estadoOriginal: e.estado || null, cambios_confirmado: e.cambios_confirmado || 0,
+    estado: e.estado || null, estadoOriginal: e.estado || null, cambios_confirmado: e.cambios_confirmado || 0, created_by: e.created_by || null, reasignar_a: null,
     tiempos: (e.tiempos||[]).map(t=>({ ...t, opciones: (t.opciones||[]).map(o=>({...o})) })),
     items: (e.items||[]).map(i=>({...i})), personal: (e.personal||[]).map(p=>({...p})), otros: (e.otros||[]).map(o=>({...o})),
     margen_personal_pct: e.margen_personal_pct ?? 40, descuento_tipo: e.descuento_tipo || 'pct', descuento_valor: e.descuento_valor || 0,
@@ -11323,7 +11323,7 @@ function openCosteoEvento(id){
     items: [], personal: [], otros: [],
     margen_personal_pct: 40, descuento_tipo: 'pct', descuento_valor: 0, servicio_pct: 10, impoconsumo_pct: 8, anticipo_pct: 50,
     version_calculo: 2, iva_extras_pct: 19,
-    encargado: profile.name || session.user.email, comision_pct: 0,   // responsable = sesión iniciada (la base lo exige)
+    encargado: '', comision_pct: 0,   // responsable: obligatorio elegirlo y solo puede ser la sesión iniciada (la base lo exige)
     // En un restaurante el evento es de ese restaurante; en Eventos se elige.
     restaurante_id: esHub() ? null : currentLocation.id
   };
@@ -11552,8 +11552,11 @@ function renderCosteoEventoForm(){
 
     <div class="section-label">Responsable del evento</div>
     <div class="obs-form">
-      <div class="field"${isAdminRole() ? '' : ' style="margin-bottom:0;"'}><label class="field-label">Responsable (quien monta el evento)</label><input type="text" id="evEncargado" value="${escapeHtml(d.encargado || 'Sin responsable')}" readonly aria-readonly="true" data-siempre-bloqueado title="Es la persona con la sesión iniciada al crear el evento; no se puede cambiar">
-        <span class="field-help">${d.id ? 'Lo fija la sesión con la que se creó el evento; no se cambia.' : 'Eres tú (la sesión iniciada). Queda fijo al crear el evento.'}</span></div>
+      <div class="field"${isAdminRole() ? '' : ' style="margin-bottom:0;"'}><label class="field-label">Responsable (quien monta el evento)</label>${d.id
+          ? `<input type="text" id="evEncargado" value="${escapeHtml(d.encargado || 'Sin responsable')}" readonly aria-readonly="true" title="Es la persona con la sesión iniciada al crear el evento; no se puede cambiar">`
+          : `<select id="evEncargado" required aria-required="true"><option value="">Elige el responsable...</option><option value="${escapeHtml(profile.name || session.user.email)}" ${d.encargado ? 'selected' : ''}>${escapeHtml(profile.name || session.user.email)} (sesión iniciada)</option></select>`}
+        <span class="field-help">${d.id ? 'Lo fija la sesión con la que se creó el evento; no se cambia.' : 'Obligatorio. Solo puede ser quien tiene la sesión iniciada; queda fijo al crear el evento.'}</span></div>
+      ${d.id && profile.is_super_admin ? '<div class="field" id="evReasignarBox"></div>' : ''}
       ${isAdminRole() ? pctRow('Comisión (% sobre el costo de la carta)', 'evComision', d.comision_pct).replace('justify-content:space-between;', 'justify-content:space-between; margin-bottom:0;') : ''}
     </div>
     ${d.id && (d.cambios_confirmado || 0) > 0 ? `<button class="btn btn-ghost btn-block" id="evHistorial" style="margin-bottom:10px;">Historial de cambios después de confirmar (${d.cambios_confirmado})</button>` : ''}
@@ -11615,6 +11618,10 @@ function renderCosteoEventoForm(){
   if(docBtn) docBtn.addEventListener('click', ()=>eventoDocumentoCompleto(d));
   const actaBtn = document.getElementById('evActa');
   if(actaBtn) actaBtn.addEventListener('click', () => actaAbrir(d));
+  const encSel = document.getElementById('evEncargado');
+  if(encSel && encSel.tagName === 'SELECT') encSel.addEventListener('change', e => { d.encargado = e.target.value; });
+  const reaBox = document.getElementById('evReasignarBox');
+  if(reaBox) eventoPintarReasignar(reaBox, d);
   const histBtn = document.getElementById('evHistorial');
   if(histBtn) histBtn.addEventListener('click', () => eventoHistorialAbrir(d.id, d.nombre));
   const descBtn = document.getElementById('evDocDescargar');
@@ -11739,6 +11746,11 @@ function renderCosteoEventoForm(){
     const nombre = d.nombre.trim();
     if(!nombre){ showToast('Ponele un nombre al evento'); return; }
     if(!d.restaurante_id){ showToast('Elegí el restaurante del evento'); return; }
+    if(!d.id && d.encargado !== (profile.name || session.user.email)){
+      showToast('Elige el responsable del evento: sin responsable no se crea', 'warn');
+      const sel = document.getElementById('evEncargado'); if(sel){ sel.focus(); sel.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      return;
+    }
     const payload = {
       nombre,
       cliente: d.cliente.trim() || null,
@@ -11768,6 +11780,8 @@ function renderCosteoEventoForm(){
       restaurante_id: d.restaurante_id,
       estado: d.estado
     };
+    // Super admin: pasar el evento a otro usuario de Eventos (la base cambia también el responsable).
+    if(profile.is_super_admin && d.reasignar_a && d.reasignar_a !== d.created_by) payload.created_by = d.reasignar_a;
     // Quién y cuándo cambió el estado (también al crear el evento).
     if(d.estado !== d.estadoOriginal){
       payload.estado_por = profile.name || session.user.email;
@@ -11818,6 +11832,16 @@ function eventoHistorialValor(v){
   if(/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return fmtFecha(v);
   const loc = typeof restauranteDe === 'function' && /^[0-9a-f-]{36}$/i.test(String(v)) ? restauranteDe(v) : null;
   return loc ? loc.name : String(v);
+}
+// Super admin: elegir a qué usuario de Eventos pertenece el evento (cada uno ve solo los suyos).
+async function eventoPintarReasignar(box, d){
+  const { data } = await supa.from('profiles').select('id, name, edita_seguimiento_eventos, is_super_admin').or('edita_seguimiento_eventos.eq.true,is_super_admin.eq.true');
+  const gente = (data || []).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  if(d.created_by && !gente.some(g => g.id === d.created_by)) gente.unshift({ id: d.created_by, name: d.encargado || 'Creador actual' });
+  box.innerHTML = `<label class="field-label" for="evReasignar">Dueño del evento (solo super admin)</label>
+    <select id="evReasignar">${d.created_by ? '' : '<option value="">Sin dueño (solo lo ve el super admin)</option>'}${gente.map(g => `<option value="${g.id}" ${g.id === (d.reasignar_a || d.created_by) ? 'selected' : ''}>${escapeHtml(g.name || 'Sin nombre')}${g.is_super_admin ? ' (super admin)' : ''}</option>`).join('')}</select>
+    <span class="field-help">Cada usuario de Eventos ve solo sus eventos. Al cambiarlo, el responsable pasa a ser esa persona.</span>`;
+  document.getElementById('evReasignar').addEventListener('change', e => { d.reasignar_a = e.target.value || null; });
 }
 async function eventoHistorialAbrir(id, nombre){
   let m = document.getElementById('evHistModal');
