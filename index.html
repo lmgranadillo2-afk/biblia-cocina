@@ -1173,8 +1173,8 @@ nav.tabs button{position:relative;}
 .fac-xml-tabla{width:100%; border-collapse:collapse; font-size:13px; background:var(--surface); border-radius:8px;}
 .fac-xml-tabla th, .fac-xml-tabla td{padding:6px 8px; border-bottom:1px solid var(--border); text-align:left;}
 .fac-xml-tabla td.n{text-align:right; font-variant-numeric:tabular-nums;}
-.fac-visor-cont{display:flex; flex-direction:column; justify-content:flex-start; align-items:center; max-height:75vh; overflow:auto; background:var(--surface-2); border-radius:12px; padding:var(--space-2);}
-.fac-visor-img{max-width:100%; height:auto; border-radius:8px; box-shadow:var(--shadow-1);}
+.fac-visor-cont{display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; max-height:75vh; overflow:auto; background:var(--surface-2); border-radius:12px; padding:var(--space-2);}
+.fac-visor-img{align-self:center; max-width:100%; height:auto; border-radius:8px; box-shadow:var(--shadow-1);}
 .fac-visor-pdf{width:100%; height:72vh; border:0; border-radius:8px; background:var(--surface);}
 .modal-box.fac-escaner{max-width:min(520px, 96vw); width:100%; padding:var(--space-4);}
 .fac-escaner-video{position:relative; width:100%; aspect-ratio:3 / 4; background:#000; border-radius:12px; overflow:hidden; margin-bottom:var(--space-2);}
@@ -4347,13 +4347,16 @@ async function facVisorMostrar(pestana){
   cont.innerHTML = (esPdf ? `<iframe class="fac-visor-pdf" title="Factura en PDF" src="${FAC_VISOR.url}"></iframe>`
     : `<img class="fac-visor-img" alt="Foto de la factura" src="${FAC_VISOR.url}">`) + datosXml;
 }
+// Unidades de la DIAN (códigos UN/ECE) en palabras.
+const FAC_UNIDADES = { '94': 'und', NIU: 'und', EA: 'und', C62: 'und', KGM: 'kg', GRM: 'g', LTR: 'L', MLT: 'ml', LBR: 'lb', BX: 'caja', PK: 'paq', DZN: 'docena', MTR: 'm', BO: 'botella', CA: 'lata', BG: 'bolsa', ZZ: '' };
+function facUnidad(u){ if(!u) return ''; const k = String(u).toUpperCase(); return k in FAC_UNIDADES ? FAC_UNIDADES[k] : (/^\d+$/.test(k) ? '' : k.toLowerCase()); }
 // Datos oficiales leídos del XML de la DIAN (debajo del PDF del correo).
 function facXmlResumenHtml(c){
   const prods = Array.isArray(c.productos) ? c.productos : [];
   return `<div style="width:100%; margin-top:var(--space-3);">
     <div class="field-help" style="margin-bottom:6px;">Datos oficiales del XML de la DIAN · CUFE ${escapeHtml(String(c.cufe || '').slice(0, 16))}… · <a href="${DIAN_URL(c.cufe)}" target="_blank" rel="noopener">Ver en la DIAN</a></div>
     ${prods.length ? `<table class="fac-xml-tabla"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead><tbody>
-      ${prods.map(p => `<tr><td>${escapeHtml(p.descripcion || '')}</td><td class="n">${p.cantidad ?? ''} ${escapeHtml(p.unidad || '')}</td><td class="n">${fmtMoney(p.precio) || ''}</td><td class="n">${fmtMoney(p.total) || ''}</td></tr>`).join('')}
+      ${prods.map(p => `<tr><td>${escapeHtml(p.descripcion || '')}</td><td class="n">${p.cantidad ?? ''} ${escapeHtml(facUnidad(p.unidad))}</td><td class="n">${fmtMoney(p.precio) || ''}</td><td class="n">${fmtMoney(p.total) || ''}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="3">Subtotal</td><td class="n">${fmtMoney(c.subtotal) || ''}</td></tr><tr><td colspan="3">Impuestos</td><td class="n">${fmtMoney(c.iva) || '$0'}</td></tr><tr><th colspan="3">Total</th><th class="n">${fmtMoney(c.total) || ''}</th></tr></tfoot></table>` : ''}
   </div>`;
 }

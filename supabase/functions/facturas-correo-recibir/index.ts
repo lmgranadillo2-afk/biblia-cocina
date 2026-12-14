@@ -76,8 +76,10 @@ function leer(doc: N, tipo: string) {
       total: num(l.LineExtensionAmount),
     };
   });
+  const cli = doc.AccountingCustomerParty?.Party ?? {};
   return {
     tipo,
+    nit_cliente: txt(lista(cli.PartyTaxScheme)[0]?.CompanyID) || txt(lista(cli.PartyLegalEntity)[0]?.CompanyID) || null,
     cufe: txt(doc.UUID).toLowerCase(),
     numero: txt(doc.ID) || null,
     fecha: /^\d{4}-\d{2}-\d{2}$/.test(txt(doc.IssueDate)) ? txt(doc.IssueDate) : null,
@@ -115,6 +117,16 @@ Deno.serve(async (req) => {
     }
     if (!datos) return json({ ok: true, ignorado: "El correo no trae XML de factura electrónica" });
 
+    // Solo facturas de PROVEEDORES: el sistema de caja de las sedes manda copia de sus propias ventas a estos correos.
+    const digitos = (t: string | null) => String(t ?? "").replace(/\D/g, "");
+    const { data: sedes } = await admin.from("locations").select("nit");
+    const nitPropio = (sedes ?? []).map((x: { nit: string | null }) => digitos(x.nit)).filter((n: string) => n.length >= 6);
+    const emisor = digitos(datos.nit_emisor);
+    const esNuestro = (n: string) => !!n && nitPropio.some((m: string) => m === n || (m.startsWith(n) && m.length - n.length === 1));
+    if (esNuestro(emisor)) return json({ ok: true, ignorado: "Es una venta de la propia sede, no una factura de proveedor" });
+    if (digitos(datos.nit_cliente) === "222222222222") return json({ ok: true, ignorado: "Es una venta a consumidor final" });
+    const { nit_cliente: _nc, ...guardar } = datos;
+
     const { data: ya } = await admin.from("facturas_correo").select("id").eq("cufe", datos.cufe).maybeSingle();
     if (ya) return json({ ok: true, ignorado: "Ya estaba registrada", cufe: datos.cufe });
 
@@ -129,7 +141,7 @@ Deno.serve(async (req) => {
     const pdf_path = await subir(pdfBytes, "pdf", "application/pdf");
 
     const { error } = await admin.from("facturas_correo").insert({
-      ...datos, location_id: buzon.location_id, correo: buzon.correo, gmail_id: String(b.gmail_id ?? "") || null, xml_path, pdf_path,
+      ...guardar, location_id: buzon.location_id, correo: buzon.correo, gmail_id: String(b.gmail_id ?? "") || null, xml_path, pdf_path,
     });
     if (error && !/duplicate key/i.test(error.message)) return json({ error: error.message }, 500);
     await admin.from("facturas_buzones").update({ ultimo_envio: new Date().toISOString() }).eq("token", token);
