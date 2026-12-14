@@ -2279,6 +2279,7 @@ nav.tabs button{position:relative;}
         <div id="facFotoPrevia" style="display:none; margin-top:8px;"><img alt="Foto de la factura" style="max-width:160px; border-radius:8px; display:block;"></div>
         <div id="facFotoIA" class="empty-note" style="display:none; margin-top:6px;" aria-live="polite"></div>
         <div id="facQrInfo" class="empty-note" style="display:none; margin-top:6px;" aria-live="polite"></div>
+        <div id="facCorreoMatch" class="empty-note" style="display:none; margin-top:6px;" aria-live="polite"></div>
 
         <label class="field-label" style="margin-top:14px;">Datos de la factura</label>
         <select id="facPunto"><option value="">Elegí el punto...</option></select>
@@ -3668,9 +3669,47 @@ function facturasPonerFoto(f){
   nameTag.textContent = f.name;
   FAC_QR = {}; FAC_IA = null; FAC_GIRO = { grados: 0, fuente: null }; FAC_QR_DIAG = {};
   document.getElementById('facQrInfo').style.display = 'none';
+  if(FAC_RECIBIENDO && FAC_CORREO_MATCH) facUsarCorreo(FAC_CORREO_MATCH, true); else facLimpiarCorreoMatch();
   const pimg = document.querySelector('#facFotoPrevia img'); if(pimg) pimg.style.transform = '';
   if(/^image\//.test(f.type)){ facturasLeerQr(f, FAC_FOTO_SEQ); facturasProcesarFoto(f, FAC_FOTO_SEQ); }
 }
+
+/* ---------- ¿Ya llegó al correo? (sql/facturas_correo.sql, facturas_correo_buscar) ---------- */
+function facUsarCorreo(c, recibiendo){
+  FAC_CORREO_MATCH = c;
+  const set = (id, v) => { if(v != null && v !== '') document.getElementById(id).value = v; };
+  set('facProveedor', c.proveedor); set('facNumero', c.numero); set('facMonto', c.total); set('facFecha', c.fecha); set('facCufe', c.cufe);
+  if(facturasModoGlobal() && document.getElementById('facPunto').value !== c.location_id){
+    const sp = document.getElementById('facPunto'); sp.value = c.location_id; sp.dispatchEvent(new Event('change'));
+  }
+  const box = document.getElementById('facCorreoMatch');
+  box.style.display = 'block';
+  box.innerHTML = `<span class="badge ok">${recibiendo ? 'Recibiendo' : 'Encontrada en el correo'}</span> <b>${escapeHtml(c.numero || '')}</b> · ${escapeHtml(c.proveedor || '')} · ${escapeHtml(fmtMoney(c.total) || '')}. Datos oficiales de la DIAN.`
+    + (recibiendo ? ` ${FAC_FOTO ? '' : 'Toma la foto y guarda. '}${facturasModoGlobal() ? '' : '<button type="button" class="btn btn-ghost btn-small" data-fac-recibir-sin-foto>Recibir sin foto</button>'}` : '');
+}
+async function facBuscarEnCorreo(miSeq){
+  if(miSeq !== FAC_FOTO_SEQ || FAC_RECIBIENDO) return;
+  const locId = facturasModoGlobal() ? document.getElementById('facPunto').value : currentLocation.id;
+  const cufe = facQrTexto(document.getElementById('facCufe').value).cufe || '';
+  const numero = document.getElementById('facNumero').value.trim();
+  if(!cufe && !numero) return;
+  const { data, error } = await supa.rpc('facturas_correo_buscar', { p_loc: locId || null, p_cufe: cufe, p_numero: numero, p_total: parseFloat(document.getElementById('facMonto').value) || null });
+  if(miSeq !== FAC_FOTO_SEQ || error) return;   // error = falta correr sql/facturas_correo.sql: no estorba
+  const c = (data || [])[0];
+  if(c){ facUsarCorreo(c, false); return; }
+  const box = document.getElementById('facCorreoMatch');
+  box.style.display = 'block'; box.textContent = 'Aún no llega al correo de facturación: se unirá sola cuando llegue.';
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-fac-recibir-sin-foto]'); if(!b || !FAC_CORREO_MATCH) return;
+  b.disabled = true;
+  const { error } = await supa.rpc('facturas_correo_recibir', { p_correo: FAC_CORREO_MATCH.id, p_area: currentArea.id });
+  if(error){ b.disabled = false; showToast('No se pudo recibir: ' + error.message, 'danger'); return; }
+  showToast('Factura recibida en ' + currentArea.name, 'ok');
+  facLimpiarCorreoMatch(); ['facProveedor', 'facNumero', 'facMonto', 'facCufe'].forEach(id => document.getElementById(id).value = '');
+  facturasCargarLista();
+});
+function facLimpiarCorreoMatch(){ FAC_CORREO_MATCH = null; FAC_RECIBIENDO = false; const box = document.getElementById('facCorreoMatch'); box.style.display = 'none'; box.innerHTML = ''; }
 
 /* ---------- QR de la factura electrónica (DIAN): CUFE, número, fecha y total ---------- */
 // El QR trae líneas tipo "NumFac: ...", "FecFac: ...", "ValTolFac: ...", "CUFE: ..." y/o el enlace
@@ -3895,6 +3934,7 @@ function facAplicarQr(texto, lector){
   const set = (id, v) => { const el = document.getElementById(id); if(v != null && v !== '' && !el.value.trim()){ el.value = v; return true; } return false; };
   set('facNumero', r.numero); set('facMonto', r.total);
   if(r.fecha) document.getElementById('facFecha').value = r.fecha;
+  facBuscarEnCorreo(FAC_FOTO_SEQ);
   info.innerHTML = (FAC_GIRO.grados ? 'Foto enderezada. ' : '') + 'Código QR de la DIAN leído: CUFE guardado' + (r.numero ? ', factura ' + escapeHtml(r.numero) : '') + (r.total ? ', total ' + escapeHtml(fmtMoney(r.total)) : '') + '.';
   return true;
 }
@@ -4036,6 +4076,7 @@ async function facturasLeerConIA(file, miSeq){
     if(d.fecha_factura && !FAC_QR.fecha) document.getElementById('facFecha').value = d.fecha_factura; // el QR de la DIAN manda
     if(completo.length){
       aviso.textContent = (d.es_factura ? 'Factura revisada por IA. ' : '') + 'Completado con IA: ' + completo.join(', ') + '. Revisá que esté bien.';
+      facBuscarEnCorreo(miSeq);
     } else {
       aviso.textContent = 'La IA no encontró datos claros en la foto, completá a mano si hace falta.';
     }
@@ -4140,6 +4181,7 @@ document.getElementById('facGuardar').addEventListener('click', async () => {
     document.getElementById('facNotas').value = '';
     FAC_FOTO = null;
     FAC_FOTO_SEQ++;
+    facLimpiarCorreoMatch();
     document.getElementById('facFotoPrevia').style.display = 'none';
     document.getElementById('facFotoIA').style.display = 'none';
     document.getElementById('facDetalles').open = false;
@@ -4170,14 +4212,21 @@ async function facturasCargarLista(){
   if(error){ wrap.innerHTML = '<div class="empty-note">No se pudo cargar la lista de facturas.</div>'; return; }
   FACTURAS_LISTA = data || [];
   // Llegaron por correo y ninguna sede subió la foto todavía (las ven Facturas, super admin y admin del punto).
-  let qc = supa.from('facturas_correo').select('*, locations(name)').is('factura_id', null).order('recibida_at', { ascending: false }).limit(100);
+  let qc = supa.from('facturas_correo').select('*, locations(name), areas(name)').is('factura_id', null).order('llego_at', { ascending: false }).limit(150);
   if(facturasModoGlobal()){ const locId = document.getElementById('facFiltroPunto').value; if(locId) qc = qc.eq('location_id', locId); }
   else qc = qc.eq('location_id', currentLocation.id);
-  const rc = await qc;
+  const [rc, rr] = await Promise.all([qc, facturasModoGlobal() ? Promise.resolve({ data: [] })
+    : supa.from('facturas_proveedor_areas').select('nit, area_id').eq('location_id', currentLocation.id)]);
   FAC_CORREO_PEND = rc.error ? [] : (rc.data || []);
+  FAC_REGLAS = rr.error ? [] : (rr.data || []);
   facturasPintarLista();
 }
-let FAC_CORREO_PEND = [];
+let FAC_CORREO_PEND = [], FAC_REGLAS = [], FAC_CORREO_MATCH = null, FAC_RECIBIENDO = false;
+// ¿Le toca a mi área? Proveedor conocido: solo en las áreas que ya surtió; nuevo: en todas.
+function facCorreoParaMiArea(c){
+  const mias = FAC_REGLAS.filter(r => r.nit === c.nit_emisor);
+  return !mias.length || mias.some(r => r.area_id === currentArea.id);
+}
 // La factura del correo unida a una foto (PostgREST la trae como objeto o lista).
 function facCorreoDe(f){ const c = f && f.facturas_correo; return Array.isArray(c) ? (c[0] || null) : (c || null); }
 
@@ -4322,6 +4371,25 @@ function facRevisionHtml(f, abiertas){
 }
 
 function facCorreoPendBind(wrap){
+  wrap.querySelectorAll('[data-fac-recibir]').forEach(b => b.addEventListener('click', () => {
+    const c = FAC_CORREO_PEND.find(x => x.id === b.dataset.facRecibir);
+    if(!c) return;
+    FAC_RECIBIENDO = true; facUsarCorreo(c, true);
+    const btn = document.getElementById('facFoto'); if(btn) btn.closest('.field').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+  // Selectores de área (asignar / cambiar): se llenan con las áreas de la sede de cada factura.
+  wrap.querySelectorAll('[data-fac-asignar], [data-fac-cambiar]').forEach(async sel => {
+    const areas = await facturasAreasDe(sel.dataset.loc);
+    sel.insertAdjacentHTML('beforeend', areas.filter(a => a.id !== sel.dataset.area).map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join(''));
+    sel.addEventListener('change', async () => {
+      if(!sel.value) return;
+      const asignar = !!sel.dataset.facAsignar, id = sel.dataset.facAsignar || sel.dataset.facCambiar;
+      sel.disabled = true;
+      const { error } = await supa.rpc(asignar ? 'facturas_correo_recibir' : 'facturas_correo_cambiar_area', { p_correo: id, p_area: sel.value });
+      if(error){ sel.disabled = false; sel.value = ''; showToast('No se pudo: ' + error.message, 'danger'); return; }
+      showToast(asignar ? 'Factura asignada' : 'Área cambiada', 'ok'); facturasCargarLista();
+    });
+  });
   wrap.querySelectorAll('[data-fac-correo-ver]').forEach(b => b.addEventListener('click', () => {
     const c = FAC_CORREO_PEND.find(x => x.id === b.dataset.facCorreoVer);
     if(c) facVisorAbrir({ id: null, soloCorreo: true, facturas_correo: c, proveedor: c.proveedor, numero_factura: c.numero, fecha_factura: c.fecha, monto: c.total }, 'correo');
@@ -4471,12 +4539,21 @@ function facNovSincronizar(){
 }
 
 function facCorreoPendHtml(){
-  if(!FAC_CORREO_PEND.length) return '';
-  return `<div class="fac-correo-pend"><h4>Llegaron por correo · falta recibir en la sede (${FAC_CORREO_PEND.length})</h4>
-    <div class="field-help" style="margin-bottom:6px;">Cuando la sede tome la foto de la factura, se une sola con la del correo.</div>
-    ${FAC_CORREO_PEND.map(c => `<div class="fac-correo-fila"><div><b>${escapeHtml(c.numero || 'Sin número')}</b> · ${escapeHtml(c.proveedor || 'Proveedor')}
-      <div class="kc-meta">${c.locations ? escapeHtml(c.locations.name) + ' · ' : ''}${c.fecha ? new Date(c.fecha + 'T00:00:00').toLocaleDateString('es-CO') : ''} · ${fmtMoney(c.total) || ''}${c.tipo !== 'factura' ? ' · ' + (c.tipo === 'nota_credito' ? 'Nota crédito' : 'Nota débito') : ''}</div></div>
-      <button class="btn btn-secondary btn-small" data-fac-correo-ver="${c.id}">Ver</button></div>`).join('')}</div>`;
+  const global = facturasModoGlobal();
+  const porRecibir = FAC_CORREO_PEND.filter(c => !c.area_id && (global || facCorreoParaMiArea(c)));
+  const sinFoto = FAC_CORREO_PEND.filter(c => c.area_id && (global || c.area_id === currentArea.id));
+  const meta = c => `<div class="kc-meta">${global && c.locations ? escapeHtml(c.locations.name) + ' · ' : ''}${c.areas ? escapeHtml(c.areas.name) + ' · ' : ''}${c.fecha ? new Date(c.fecha + 'T00:00:00').toLocaleDateString('es-CO') : ''} · ${fmtMoney(c.total) || ''}${c.tipo !== 'factura' ? ' · ' + (c.tipo === 'nota_credito' ? 'Nota crédito' : 'Nota débito') : ''}${c.recibida_por_nombre ? ' · Recibió ' + escapeHtml(c.recibida_por_nombre) : ''}</div>`;
+  const fila = (c, acciones) => `<div class="fac-correo-fila"><div><b>${escapeHtml(c.numero || 'Sin número')}</b> · ${escapeHtml(c.proveedor || 'Proveedor')}${meta(c)}</div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;"><button class="btn btn-ghost btn-small" data-fac-correo-ver="${c.id}">Ver</button>${acciones}</div></div>`;
+  let html = '';
+  if(porRecibir.length) html += `<div class="fac-correo-pend"><h4>Por recibir · llegaron por correo (${porRecibir.length})</h4>
+    <div class="field-help" style="margin-bottom:6px;">${global ? 'Asígnala a un área, o espera a que la sede la reciba.' : 'Toca Recibir cuando llegue el pedido: queda en ' + escapeHtml(currentArea.name) + '.'}</div>
+    ${porRecibir.map(c => fila(c, global
+      ? `<select data-fac-asignar="${c.id}" data-loc="${c.location_id}" aria-label="Asignar área"><option value="">Asignar área…</option></select>`
+      : `<button class="btn btn-accent btn-small" data-fac-recibir="${c.id}">Recibir</button>`)).join('')}</div>`;
+  if(sinFoto.length) html += `<div class="fac-correo-pend"><h4>Recibidas sin foto (${sinFoto.length})</h4>
+    ${sinFoto.map(c => fila(c, global ? `<select data-fac-cambiar="${c.id}" data-loc="${c.location_id}" data-area="${c.area_id}" aria-label="Cambiar área"><option value="">Cambiar área…</option></select>` : `<button class="btn btn-secondary btn-small" data-fac-recibir="${c.id}">Subir foto</button>`)).join('')}</div>`;
+  return html;
 }
 function facturasPintarLista(){
   const wrap = document.getElementById('facLista');
@@ -4489,7 +4566,7 @@ function facturasPintarLista(){
     <div class="kanban-card" style="margin-bottom:8px;">
       <div class="kc-head"><span class="kc-code">${f.proveedor ? escapeHtml(f.proveedor) : 'Sin proveedor'}</span><span class="badge info">${fmtMoney(f.monto) || 'sin monto'}</span></div>
       ${facRevisionHtml(f, abiertas(f))}
-      ${facCorreoDe(f) ? '<div class="kc-meta"><span class="badge ok" title="La factura electrónica llegó al correo y se unió con la foto">Llegó por correo</span></div>' : (f.created_at >= '2026-12-14' ? '<div class="kc-meta"><span class="badge neutral" title="Todavía no llega al correo de facturación">Sin correo aún</span></div>' : '')}
+      ${facCorreoDe(f) ? '<div class="kc-meta"><span class="badge ok" title="La factura electrónica llegó al correo y se unió con la foto">Llegó por correo</span>' + (facNovPuedeResolver() ? ` <select data-fac-cambiar="${facCorreoDe(f).id}" data-loc="${f.location_id}" data-area="${f.area_id}" aria-label="Cambiar área" style="max-width:170px;"><option value="">Cambiar área…</option></select>` : '') + '</div>' : (f.created_at >= '2026-12-14' ? '<div class="kc-meta"><span class="badge neutral" title="Todavía no llega al correo de facturación">Sin correo aún</span></div>' : '')}
       <div class="kc-meta">${f.locations ? escapeHtml(f.locations.name) + ' · ' : ''}${f.areas ? escapeHtml(f.areas.name) + ' · ' : ''}${new Date(f.fecha_factura + 'T00:00:00').toLocaleDateString('es-CO')}${f.numero_factura ? ' · N.º ' + escapeHtml(f.numero_factura) : ''}${f.orders ? ' · Pedido ' + escapeHtml(f.orders.codigo) : ''}</div>
       ${f.notas ? `<div class="kc-meta">${escapeHtml(f.notas)}</div>` : ''}
       <div class="kc-meta">${f.descargada_at ? `<span class="badge ok">Descargada</span> ${fmtFechaHora(f.descargada_at)}${f.descargada_por_nombre ? ' · ' + escapeHtml(f.descargada_por_nombre) : ''}` : '<span class="badge warn">Sin descargar</span>'}</div>
