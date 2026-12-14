@@ -4678,9 +4678,10 @@ async function facNovReportarFaltantes(t){
   }))).select('*');
   if(error){ t.disabled = false; t.textContent = 'Reportar faltante'; showToast('No se pudo reportar: ' + error.message, 'danger'); return; }
   FAC_NOV.items.push(...(data || []));
-  (data || []).forEach(n => supa.rpc('factura_novedad_avisar', { p_id: n.id }));
+  const avisos = await Promise.all((data || []).map(n => supa.rpc('factura_novedad_avisar', { p_id: n.id }).then(r => r.data || 0, () => 0)));
+  const personas = Math.max(0, ...avisos);
   facNovSincronizar();
-  showToast('Faltante reportado. Facturas ya fue avisado.', 'ok');
+  showToast(personas ? 'Faltante reportado. Se avisó por chat a ' + personas + ' persona' + (personas === 1 ? '' : 's') + '.' : 'Faltante reportado.', 'ok');
   facNovCerrar(); facturasPintarLista();
 }
 // Pasa las novedades del modal a la factura de la lista (para los badges y el filtro).
