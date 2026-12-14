@@ -1142,7 +1142,7 @@ nav.tabs button{position:relative;}
 .fac-foto-btns{display:flex; flex-direction:column; align-items:center; gap:6px;}
 /* Vista simple de Facturas para las áreas (Cocina, Barra…): subir la foto y decir si faltó algo. */
 .fac-simple #facIntro, .fac-simple #facContextoFijo, .fac-simple #facFotoIA, .fac-simple #facQrInfo, .fac-simple #facCorreoMatch,
-.fac-simple #facCampos, .fac-simple #facSoloNovLbl, .fac-simple #facArchivoBtn{display:none !important;}
+.fac-simple #facCampos, .fac-simple #facSoloNovLbl, .fac-simple #facArchivoBtn, .fac-simple #facFiltroEstado{display:none !important;}
 .fac-simple #facFotoBtn{min-height:110px; flex-direction:column; gap:2px; font-size:18px; border-radius:16px;}
 .fac-simple #facFotoBtn small{font-size:14px; font-weight:500; opacity:.85;}
 .fac-simple #facFotoPrevia img{max-width:110px !important;}
@@ -2340,6 +2340,7 @@ nav.tabs button{position:relative;}
       <div class="admin-header" style="margin-top:28px;">
         <h3 id="facListaTit">Facturas registradas</h3>
         <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <select id="facFiltroEstado" aria-label="Filtrar por estado"><option value="">Todas</option><option value="sin">Sin recibir (solo en el correo)</option><option value="rec">Recibidas en el punto</option></select>
           <label id="facSoloNovLbl" style="display:flex; gap:6px; align-items:center; font-size:13px;"><input type="checkbox" id="facSoloNov"> Solo con novedades abiertas</label>
           <select id="facFiltroPunto"><option value="">Todos los puntos</option></select>
         </div>
@@ -4285,6 +4286,7 @@ document.getElementById('facGuardar').addEventListener('click', async () => {
 
 document.getElementById('facFiltroPunto').addEventListener('change', facturasCargarLista);
 document.getElementById('facSoloNov').addEventListener('change', () => facturasPintarLista());
+document.getElementById('facFiltroEstado').addEventListener('change', () => facturasPintarLista());
 
 async function facturasCargarLista(){
   const wrap = document.getElementById('facLista');
@@ -4720,12 +4722,15 @@ function facCorreoPendHtml(){
 function facturasPintarLista(){
   const wrap = document.getElementById('facLista');
   if(facModoSimple()) return facturasPintarListaSimple(wrap);
-  if(FACTURAS_LISTA.length === 0){ wrap.innerHTML = facCorreoPendHtml() + '<div class="empty-list">Todavía no hay facturas registradas.</div>'; facCorreoPendBind(wrap); return; }
+  const estadoFiltro = document.getElementById('facFiltroEstado').value;
+  if(estadoFiltro === 'sin'){ const h = facCorreoPendHtml(); wrap.innerHTML = h || '<div class="empty-list">No hay facturas sin recibir: todo lo que llegó al correo ya lo recibió el punto.</div>'; facCorreoPendBind(wrap); return; }
+  const pendHtml = estadoFiltro === 'rec' ? () => '' : facCorreoPendHtml;
+  if(FACTURAS_LISTA.length === 0){ wrap.innerHTML = pendHtml() + '<div class="empty-list">Todavía no hay facturas registradas.</div>'; facCorreoPendBind(wrap); return; }
   const abiertas = f => (f.facturas_novedades || []).filter(n => n.estado === 'abierta').length;
   const soloNov = document.getElementById('facSoloNov').checked;
   const lista = soloNov ? FACTURAS_LISTA.filter(f => abiertas(f) > 0) : FACTURAS_LISTA;
   if(lista.length === 0){ wrap.innerHTML = '<div class="empty-list">No hay facturas con novedades abiertas.</div>'; return; }
-  wrap.innerHTML = facCorreoPendHtml() + lista.map(f => `
+  wrap.innerHTML = pendHtml() + lista.map(f => `
     <div class="kanban-card" style="margin-bottom:8px;">
       <div class="kc-head"><span class="kc-code">${f.proveedor ? escapeHtml(f.proveedor) : 'Sin proveedor'}</span><span class="badge info">${fmtMoney(f.monto) || 'sin monto'}</span></div>
       <div class="kc-meta"><span class="badge ok">Recibida en el punto</span> ${f.areas ? escapeHtml(f.areas.name) + ' · ' : ''}${escapeHtml(f.creado_por_nombre || '')} · ${fmtFechaHora(f.created_at)}${(f.facturas_novedades || []).some(n => n.estado === 'abierta') ? ' · <b>con faltantes</b>' : (f.facturas_novedades || []).length ? '' : ' · llegó completo'}</div>
