@@ -1142,7 +1142,7 @@ nav.tabs button{position:relative;}
 .fac-foto-btns{display:flex; flex-direction:column; align-items:center; gap:6px;}
 /* Vista simple de Facturas para las áreas (Cocina, Barra…): subir la foto y decir si faltó algo. */
 .fac-simple #facIntro, .fac-simple #facContextoFijo, .fac-simple #facFotoIA, .fac-simple #facQrInfo, .fac-simple #facCorreoMatch,
-.fac-simple #facCampos, .fac-simple #facSoloNovLbl{display:none !important;}
+.fac-simple #facCampos, .fac-simple #facSoloNovLbl, .fac-simple #facArchivoBtn{display:none !important;}
 .fac-simple #facFotoBtn{min-height:110px; flex-direction:column; gap:2px; font-size:18px; border-radius:16px;}
 .fac-simple #facFotoBtn small{font-size:14px; font-weight:500; opacity:.85;}
 .fac-simple #facFotoPrevia img{max-width:110px !important;}
@@ -2297,7 +2297,7 @@ nav.tabs button{position:relative;}
         <div id="facContextoFijo" class="empty-note" style="display:none; margin-bottom:8px;"></div>
         <div class="fac-foto-btns">
           <label class="btn btn-accent btn-block btn-lg" for="facFoto" id="facFotoBtn">Tomar foto de la factura</label>
-          <label class="btn btn-ghost btn-small" for="facArchivo">o subir foto / PDF</label>
+          <label class="btn btn-ghost btn-small" for="facArchivo" id="facArchivoBtn">o subir foto / PDF</label>
         </div>
         <input type="file" id="facFoto" accept="image/*" capture="environment" hidden>
         <input type="file" id="facArchivo" accept="image/*,application/pdf" hidden>
@@ -3758,7 +3758,7 @@ function facUsarCorreo(c, recibiendo){
   box.style.display = 'block';
   setTimeout(facSimplePintar, 0);
   box.innerHTML = `<span class="badge ok">${recibiendo ? 'Recibiendo' : 'Encontrada en el correo'}</span> <b>${escapeHtml(c.numero || '')}</b> · ${escapeHtml(c.proveedor || '')} · ${escapeHtml(fmtMoney(c.total) || '')}. Datos oficiales de la DIAN.`
-    + (recibiendo ? ` ${FAC_FOTO ? '' : 'Toma la foto y guarda. '}${facturasModoGlobal() ? '' : '<button type="button" class="btn btn-ghost btn-small" data-fac-recibir-sin-foto>Recibir sin foto</button>'}` : '');
+    + (recibiendo ? (FAC_FOTO ? ' Guarda para recibirla.' : ' Tómale la foto a la factura física y guarda: así queda recibida en el punto.') : '');
 }
 async function facBuscarEnCorreo(miSeq){
   if(miSeq !== FAC_FOTO_SEQ || FAC_RECIBIENDO) return;
@@ -4703,10 +4703,8 @@ function facCorreoPendHtml(){
     <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;"><button class="btn btn-ghost btn-small" data-fac-correo-ver="${c.id}">Ver</button>${acciones}</div></div>`;
   let html = '';
   if(porRecibir.length) html += `<div class="fac-correo-pend"><h4>Por recibir · llegaron por correo (${porRecibir.length})</h4>
-    <div class="field-help" style="margin-bottom:6px;">${global ? 'Asígnala a un área, o espera a que la sede la reciba.' : 'Toca Recibir cuando llegue el pedido: queda en ' + escapeHtml(currentArea.name) + '.'}</div>
-    ${porRecibir.map(c => fila(c, global
-      ? `<select data-fac-asignar="${c.id}" data-loc="${c.location_id}" aria-label="Asignar área"><option value="">Asignar área…</option></select>`
-      : `<button class="btn btn-accent btn-small" data-fac-recibir="${c.id}">Recibir</button>`)).join('')}</div>`;
+    <div class="field-help" style="margin-bottom:6px;">${global ? 'Quedan recibidas cuando la sede le toma la foto a la factura física.' : 'Cuando llegue el pedido, toca Recibir y tómale la foto a la factura física: queda en ' + escapeHtml(currentArea.name) + '.'}</div>
+    ${porRecibir.map(c => fila(c, global ? '' : `<button class="btn btn-accent btn-small" data-fac-recibir="${c.id}">Recibir</button>`)).join('')}</div>`;
   if(sinFoto.length) html += `<div class="fac-correo-pend"><h4>Recibidas sin foto (${sinFoto.length})</h4>
     ${sinFoto.map(c => fila(c, global ? `<select data-fac-cambiar="${c.id}" data-loc="${c.location_id}" data-area="${c.area_id}" aria-label="Cambiar área"><option value="">Cambiar área…</option></select>` : `<button class="btn btn-secondary btn-small" data-fac-recibir="${c.id}">Subir foto</button>`)).join('')}</div>`;
   return html;
