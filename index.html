@@ -3758,7 +3758,8 @@ function facUsarCorreo(c, recibiendo){
   box.style.display = 'block';
   setTimeout(facSimplePintar, 0);
   box.innerHTML = `<span class="badge ok">${recibiendo ? 'Recibiendo' : 'Encontrada en el correo'}</span> <b>${escapeHtml(c.numero || '')}</b> · ${escapeHtml(c.proveedor || '')} · ${escapeHtml(fmtMoney(c.total) || '')}. Datos oficiales de la DIAN.`
-    + (recibiendo ? (FAC_FOTO ? ' Guarda para recibirla.' : ' Tómale la foto a la factura física y guarda: así queda recibida en el punto.') : '');
+    + (recibiendo ? (FAC_FOTO ? ' Guarda para recibirla.' : ' Tómale la foto a la factura física y guarda: así queda recibida en el punto.')
+      + ' <button type="button" class="btn btn-ghost btn-small" data-fac-recibir-cancelar>Cancelar</button>' : '');
 }
 async function facBuscarEnCorreo(miSeq){
   if(miSeq !== FAC_FOTO_SEQ || FAC_RECIBIENDO) return;
@@ -3782,6 +3783,11 @@ document.addEventListener('click', async e => {
   showToast('Factura recibida en ' + currentArea.name, 'ok');
   facLimpiarCorreoMatch(); ['facProveedor', 'facNumero', 'facMonto', 'facCufe'].forEach(id => document.getElementById(id).value = '');
   facturasCargarLista();
+});
+document.addEventListener('click', e => {
+  if(!e.target.closest('[data-fac-recibir-cancelar]')) return;
+  facLimpiarCorreoMatch(); ['facProveedor', 'facNumero', 'facMonto', 'facCufe'].forEach(id => document.getElementById(id).value = '');
+  facturasPintarLista();
 });
 function facLimpiarCorreoMatch(){ FAC_CORREO_MATCH = null; FAC_RECIBIENDO = false; const box = document.getElementById('facCorreoMatch'); box.style.display = 'none'; box.innerHTML = ''; }
 
@@ -4460,7 +4466,7 @@ function facCorreoPendBind(wrap){
   wrap.querySelectorAll('[data-fac-recibir]').forEach(b => b.addEventListener('click', () => {
     const c = FAC_CORREO_PEND.find(x => x.id === b.dataset.facRecibir);
     if(!c) return;
-    FAC_RECIBIENDO = true; facUsarCorreo(c, true);
+    FAC_RECIBIENDO = true; facUsarCorreo(c, true); facturasPintarLista();
     const btn = document.getElementById('facFoto'); if(btn) btn.closest('.field').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
   // Selectores de área (asignar / cambiar): se llenan con las áreas de la sede de cada factura.
@@ -4704,7 +4710,9 @@ function facCorreoPendHtml(){
   let html = '';
   if(porRecibir.length) html += `<div class="fac-correo-pend"><h4>Por recibir · llegaron por correo (${porRecibir.length})</h4>
     <div class="field-help" style="margin-bottom:6px;">${global ? 'Quedan recibidas cuando la sede le toma la foto a la factura física.' : 'Cuando llegue el pedido, toca Recibir y tómale la foto a la factura física: queda en ' + escapeHtml(currentArea.name) + '.'}</div>
-    ${porRecibir.map(c => fila(c, global ? '' : `<button class="btn btn-accent btn-small" data-fac-recibir="${c.id}">Recibir</button>`)).join('')}</div>`;
+    ${porRecibir.map(c => fila(c, global ? '' : (FAC_RECIBIENDO && FAC_CORREO_MATCH && FAC_CORREO_MATCH.id === c.id)
+      ? '<span class="badge ok">Recibiendo · toma la foto arriba ↑</span>'
+      : `<button class="btn btn-accent btn-small" data-fac-recibir="${c.id}">Recibir</button>`)).join('')}</div>`;
   if(sinFoto.length) html += `<div class="fac-correo-pend"><h4>Recibidas sin foto (${sinFoto.length})</h4>
     ${sinFoto.map(c => fila(c, global ? `<select data-fac-cambiar="${c.id}" data-loc="${c.location_id}" data-area="${c.area_id}" aria-label="Cambiar área"><option value="">Cambiar área…</option></select>` : `<button class="btn btn-secondary btn-small" data-fac-recibir="${c.id}">Subir foto</button>`)).join('')}</div>`;
   return html;
