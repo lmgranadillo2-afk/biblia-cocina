@@ -1142,7 +1142,7 @@ nav.tabs button{position:relative;}
 .fac-foto-btns{display:flex; flex-direction:column; align-items:center; gap:6px;}
 /* Vista simple de Facturas para las áreas (Cocina, Barra…): subir la foto y decir si faltó algo. */
 .fac-simple #facIntro, .fac-simple #facContextoFijo, .fac-simple #facFotoIA, .fac-simple #facQrInfo, .fac-simple #facCorreoMatch,
-.fac-simple #facCampos, .fac-simple #facSoloNovLbl, .fac-simple #facArchivoBtn, .fac-simple #facFiltroEstado{display:none !important;}
+.fac-simple #facCampos, .fac-simple #facSoloNovLbl, .fac-simple #facArchivoBtn, .fac-simple #facFiltroEstado, .fac-simple #facRango{display:none !important;}
 .fac-simple #facFotoBtn{min-height:110px; flex-direction:column; gap:2px; font-size:18px; border-radius:16px;}
 .fac-simple #facFotoBtn small{font-size:14px; font-weight:500; opacity:.85;}
 .fac-simple #facFotoPrevia img{max-width:110px !important;}
@@ -2340,6 +2340,11 @@ nav.tabs button{position:relative;}
       <div class="admin-header" style="margin-top:28px;">
         <h3 id="facListaTit">Facturas registradas</h3>
         <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <span id="facRango" style="display:flex; gap:6px; align-items:center; font-size:13px; flex-wrap:wrap;">
+            <label for="facDesde">Desde</label><input type="date" id="facDesde" aria-label="Fecha de factura desde">
+            <label for="facHasta">hasta</label><input type="date" id="facHasta" aria-label="Fecha de factura hasta">
+            <button type="button" class="btn btn-ghost btn-small" id="facRangoQuitar" hidden>Quitar fechas</button>
+          </span>
           <select id="facFiltroEstado" aria-label="Filtrar por estado"><option value="">Todas</option><option value="sin">Sin recibir (solo en el correo)</option><option value="rec">Recibidas en el punto</option><option value="desc">Descargadas</option><option value="nodesc">Sin descargar</option></select>
           <label id="facSoloNovLbl" style="display:flex; gap:6px; align-items:center; font-size:13px;"><input type="checkbox" id="facSoloNov"> Solo con novedades abiertas</label>
           <select id="facFiltroPunto"><option value="">Todos los puntos</option></select>
@@ -4287,12 +4292,26 @@ document.getElementById('facGuardar').addEventListener('click', async () => {
 document.getElementById('facFiltroPunto').addEventListener('change', facturasCargarLista);
 document.getElementById('facSoloNov').addEventListener('change', () => facturasPintarLista());
 document.getElementById('facFiltroEstado').addEventListener('change', () => facturasPintarLista());
+['facDesde', 'facHasta'].forEach(id => document.getElementById(id).addEventListener('change', facturasCargarLista));
+document.getElementById('facRangoQuitar').addEventListener('click', () => {
+  document.getElementById('facDesde').value = ''; document.getElementById('facHasta').value = ''; facturasCargarLista();
+});
+// Rango de fechas de la factura (vacío = sin límite). Si vienen al revés, se ordenan.
+function facRangoFechas(){
+  let d = document.getElementById('facDesde').value, h = document.getElementById('facHasta').value;
+  if(d && h && d > h) [d, h] = [h, d];
+  document.getElementById('facRangoQuitar').hidden = !(d || h);
+  return { d, h };
+}
 
 async function facturasCargarLista(){
   const wrap = document.getElementById('facLista');
   wrap.innerHTML = '<div class="empty-note">Cargando...</div>';
+  const rango = facRangoFechas();
   const filtrar = b => {
-    b = b.order('fecha_factura', { ascending: false }).order('created_at', { ascending: false }).limit(300);
+    b = b.order('fecha_factura', { ascending: false }).order('created_at', { ascending: false }).limit(rango.d || rango.h ? 1000 : 300);
+    if(rango.d) b = b.gte('fecha_factura', rango.d);
+    if(rango.h) b = b.lte('fecha_factura', rango.h);
     if(facturasModoGlobal()){ const locId = document.getElementById('facFiltroPunto').value; if(locId) b = b.eq('location_id', locId); }
     else b = b.eq('area_id', currentArea.id);
     return b;
@@ -4304,6 +4323,8 @@ async function facturasCargarLista(){
   FACTURAS_LISTA = data || [];
   // Llegaron por correo y ninguna sede subió la foto todavía (las ven Facturas, super admin y admin del punto).
   let qc = supa.from('facturas_correo').select('*, locations(name), areas(name)').is('factura_id', null).order('llego_at', { ascending: false }).limit(150);
+  if(rango.d) qc = qc.gte('fecha', rango.d);
+  if(rango.h) qc = qc.lte('fecha', rango.h);
   if(facturasModoGlobal()){ const locId = document.getElementById('facFiltroPunto').value; if(locId) qc = qc.eq('location_id', locId); }
   else qc = qc.eq('location_id', currentLocation.id);
   const [rc, rr] = await Promise.all([qc, facturasModoGlobal() ? Promise.resolve({ data: [] })
