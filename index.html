@@ -1140,6 +1140,31 @@ nav.tabs button{position:relative;}
 .acta-fact{display:flex; gap:18px;}
 @media (max-width:600px){ .acta-fila{grid-template-columns:1fr; gap:4px;} .acta-crono-fila{grid-template-columns:110px minmax(0, 1fr) 32px;} }
 .fac-foto-btns{display:flex; flex-direction:column; align-items:center; gap:6px;}
+/* Vista simple de Facturas para las áreas (Cocina, Barra…): subir la foto y decir si faltó algo. */
+.fac-simple #facIntro, .fac-simple #facContextoFijo, .fac-simple #facFotoIA, .fac-simple #facQrInfo, .fac-simple #facCorreoMatch,
+.fac-simple #facCampos, .fac-simple #facSoloNovLbl{display:none !important;}
+.fac-simple #facFotoBtn{min-height:110px; flex-direction:column; gap:2px; font-size:18px; border-radius:16px;}
+.fac-simple #facFotoBtn small{font-size:14px; font-weight:500; opacity:.85;}
+.fac-simple #facFotoPrevia img{max-width:110px !important;}
+.fac-s-card{margin-top:12px; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px;}
+.fac-s-datos{display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 14px; font-size:15px; margin:0;}
+.fac-s-datos dt{color:var(--text-muted);} .fac-s-datos dd{margin:0; font-weight:600; text-align:right; overflow-wrap:anywhere;}
+.fac-s-ok{margin-top:10px; background:var(--ok-bg); color:var(--ok); border-radius:10px; padding:8px 11px; font-size:14px; font-weight:600;}
+.fac-s-warn{margin-top:10px; background:var(--warn-bg); color:var(--warn); border-radius:10px; padding:8px 11px; font-size:14px;}
+.fac-s-preg{font-weight:700; font-size:17px; text-align:center; margin:16px 0 10px;}
+.fac-s-btns{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px;}
+.fac-s-btns .btn{min-height:60px; font-size:16px;}
+.fac-s-si{background:var(--ok); border-color:var(--ok); color:var(--on-state);}
+.fac-s-item{display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:8px;}
+.fac-s-item small{color:var(--text-muted); font-size:13px;}
+.fac-s-item .acc{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; flex:none;}
+.fac-falta-fila{display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--border);}
+.fac-falta-fila:first-child{border-top:0;}
+.fac-falta-fila label{flex:1; display:flex; gap:10px; align-items:center; cursor:pointer; font-size:15px;}
+.fac-falta-fila input[type=checkbox]{width:22px; height:22px; accent-color:var(--accent); flex:none;}
+.fac-falta-q{display:flex; align-items:center; gap:4px; font-size:13px; color:var(--text-muted); flex:none;}
+.fac-falta-q input{width:64px; text-align:center;}
+.fac-falta-q[hidden]{display:none;}
 .fac-foto-btns .btn-lg{width:100%;}
 /* Visor de facturas */
 .modal-box.fac-visor{max-width:min(960px, 96vw); width:100%; padding:var(--space-4) var(--space-5) var(--space-5);}
@@ -2266,12 +2291,12 @@ nav.tabs button{position:relative;}
 
     <div id="view-facturas" class="view" style="padding:18px 20px 60px; overflow-y:auto;">
       <div class="admin-header"><h2>Facturas</h2></div>
-      <div class="empty-note" style="margin-bottom:14px;">Toma la foto: la app lee proveedor, número, fecha, total y CUFE. Revisa y guarda.</div>
+      <div class="empty-note" id="facIntro" style="margin-bottom:14px;">Toma la foto: la app lee proveedor, número, fecha, total y CUFE. Revisa y guarda.</div>
 
       <div class="field" style="max-width:560px;">
         <div id="facContextoFijo" class="empty-note" style="display:none; margin-bottom:8px;"></div>
         <div class="fac-foto-btns">
-          <label class="btn btn-accent btn-block btn-lg" for="facFoto">Tomar foto de la factura</label>
+          <label class="btn btn-accent btn-block btn-lg" for="facFoto" id="facFotoBtn">Tomar foto de la factura</label>
           <label class="btn btn-ghost btn-small" for="facArchivo">o subir foto / PDF</label>
         </div>
         <input type="file" id="facFoto" accept="image/*" capture="environment" hidden>
@@ -2281,6 +2306,8 @@ nav.tabs button{position:relative;}
         <div id="facQrInfo" class="empty-note" style="display:none; margin-top:6px;" aria-live="polite"></div>
         <div id="facCorreoMatch" class="empty-note" style="display:none; margin-top:6px;" aria-live="polite"></div>
 
+        <div id="facSimple" class="fac-s-card" hidden aria-live="polite"></div>
+        <div id="facCampos">
         <label class="field-label" style="margin-top:14px;">Datos de la factura</label>
         <select id="facPunto"><option value="">Elegí el punto...</option></select>
         <select id="facArea" style="margin-top:8px;" disabled><option value="">Elegí primero el punto...</option></select>
@@ -2307,12 +2334,13 @@ nav.tabs button{position:relative;}
         </details>
 
         <button class="btn btn-accent" id="facGuardar" style="margin-top:12px;">Guardar factura</button>
+        </div>
       </div>
 
       <div class="admin-header" style="margin-top:28px;">
-        <h3>Facturas registradas</h3>
+        <h3 id="facListaTit">Facturas registradas</h3>
         <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-          <label style="display:flex; gap:6px; align-items:center; font-size:13px;"><input type="checkbox" id="facSoloNov"> Solo con novedades abiertas</label>
+          <label id="facSoloNovLbl" style="display:flex; gap:6px; align-items:center; font-size:13px;"><input type="checkbox" id="facSoloNov"> Solo con novedades abiertas</label>
           <select id="facFiltroPunto"><option value="">Todos los puntos</option></select>
         </div>
       </div>
@@ -3556,6 +3584,43 @@ async function rrhhAbrirDetalle(id){
 let FAC_AREAS_PUNTO = {}, FAC_PROVEEDORES_PUNTO = {}, FAC_FOTO = null, FAC_FOTO_SEQ = 0, FAC_PEDIDO_ELEGIDO = null, FACTURAS_LISTA = [];
 
 function facturasModoGlobal(){ return esFacturas(); }
+// Áreas (Cocina, Barra…) sin ser admin ni Facturas: solo suben la factura y dicen si faltó algo.
+function facModoSimple(){ return !!(profile && !profile.is_super_admin && !esFacturas() && !isAdminRole()); }
+const FAC_SIMPLE = { estado: 'nada', falto: false, guardando: false, buscado: false };
+function facSimplePintar(){
+  const box = document.getElementById('facSimple');
+  if(!facModoSimple() || !FAC_FOTO){ box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  if(FAC_SIMPLE.estado === 'leyendo'){ box.innerHTML = '<b>Leyendo la factura…</b><div class="field-help" style="margin-top:4px;">Un momento.</div>'; return; }
+  const v = id => document.getElementById(id).value.trim();
+  const prov = v('facProveedor'), num = v('facNumero'), monto = v('facMonto');
+  const ia = FAC_IA || {};
+  const problema = ia.es_factura === false ? 'Esto no parece una factura' : ia.legible === false ? 'La factura no se lee completa' : '';
+  const g = FAC_SIMPLE.guardando ? 'disabled' : '';
+  box.innerHTML = `
+    ${problema ? `<div class="fac-s-warn" style="margin:0 0 10px;"><b>Revisa la foto:</b> ${escapeHtml(problema)}. Mejor toma otra, completa y con buena luz.</div>` : ''}
+    <dl class="fac-s-datos">
+      <dt>Proveedor</dt><dd>${prov ? escapeHtml(prov) : '<input type="text" id="facSProv" list="facProveedoresLst" placeholder="¿De quién es?" aria-label="Proveedor">'}</dd>
+      ${num ? `<dt>Factura</dt><dd>${escapeHtml(num)}</dd>` : ''}
+      <dt>Total</dt><dd>${monto ? escapeHtml(fmtMoney(parseFloat(monto))) : '<input type="number" id="facSMonto" inputmode="numeric" placeholder="$" aria-label="Total de la factura">'}</dd>
+      <dt>Área</dt><dd>${escapeHtml(currentArea ? currentArea.name : '')}</dd>
+    </dl>
+    ${FAC_CORREO_MATCH ? '<div class="fac-s-ok">✓ Coincide con la factura del correo</div>'
+      : FAC_SIMPLE.buscado ? '<div class="fac-s-warn">Aún no llega al correo. Se une sola cuando llegue.</div>' : ''}
+    <div class="fac-s-preg">¿Llegó todo el pedido?</div>
+    <div class="fac-s-btns"><button type="button" class="btn fac-s-si" data-fac-s="si" ${g}>${FAC_SIMPLE.guardando && !FAC_SIMPLE.falto ? 'Guardando…' : 'Sí, completo'}</button>
+      <button type="button" class="btn btn-secondary" data-fac-s="falta" ${g}>${FAC_SIMPLE.guardando && FAC_SIMPLE.falto ? 'Guardando…' : 'Faltó algo'}</button></div>`;
+}
+document.getElementById('facSimple').addEventListener('input', e => {
+  if(e.target.id === 'facSProv') document.getElementById('facProveedor').value = e.target.value;
+  if(e.target.id === 'facSMonto') document.getElementById('facMonto').value = e.target.value;
+});
+document.getElementById('facSimple').addEventListener('click', e => {
+  const b = e.target.closest('[data-fac-s]'); if(!b || FAC_SIMPLE.guardando) return;
+  if(!document.getElementById('facProveedor').value.trim()){ showToast('Escribe de qué proveedor es', 'warn'); const i = document.getElementById('facSProv'); if(i) i.focus(); return; }
+  FAC_SIMPLE.falto = b.dataset.facS === 'falta';
+  document.getElementById('facGuardar').click();
+});
 
 function facturasFechaHoy(){
   const campo = document.getElementById('facFecha');
@@ -3564,6 +3629,11 @@ function facturasFechaHoy(){
 
 function facturasAlEntrar(){
   facturasFechaHoy();
+  const simple = facModoSimple();
+  document.getElementById('view-facturas').classList.toggle('fac-simple', simple);
+  document.getElementById('facFotoBtn').innerHTML = simple ? 'Subir factura<small>Tómale una foto</small>' : 'Tomar foto de la factura';
+  document.getElementById('facListaTit').textContent = simple ? 'Facturas de ' + (currentArea ? currentArea.name : 'tu área') : 'Facturas registradas';
+  facSimplePintar();
   const global = facturasModoGlobal();
   document.getElementById('facPunto').style.display = global ? '' : 'none';
   document.getElementById('facArea').style.display = global ? '' : 'none';
@@ -3671,7 +3741,9 @@ function facturasPonerFoto(f){
   document.getElementById('facQrInfo').style.display = 'none';
   if(FAC_RECIBIENDO && FAC_CORREO_MATCH) facUsarCorreo(FAC_CORREO_MATCH, true); else facLimpiarCorreoMatch();
   const pimg = document.querySelector('#facFotoPrevia img'); if(pimg) pimg.style.transform = '';
+  FAC_SIMPLE.estado = /^image\//.test(f.type) ? 'leyendo' : 'listo'; FAC_SIMPLE.buscado = false;
   if(/^image\//.test(f.type)){ facturasLeerQr(f, FAC_FOTO_SEQ); facturasProcesarFoto(f, FAC_FOTO_SEQ); }
+  facSimplePintar();
 }
 
 /* ---------- ¿Ya llegó al correo? (sql/facturas_correo.sql, facturas_correo_buscar) ---------- */
@@ -3684,6 +3756,7 @@ function facUsarCorreo(c, recibiendo){
   }
   const box = document.getElementById('facCorreoMatch');
   box.style.display = 'block';
+  setTimeout(facSimplePintar, 0);
   box.innerHTML = `<span class="badge ok">${recibiendo ? 'Recibiendo' : 'Encontrada en el correo'}</span> <b>${escapeHtml(c.numero || '')}</b> · ${escapeHtml(c.proveedor || '')} · ${escapeHtml(fmtMoney(c.total) || '')}. Datos oficiales de la DIAN.`
     + (recibiendo ? ` ${FAC_FOTO ? '' : 'Toma la foto y guarda. '}${facturasModoGlobal() ? '' : '<button type="button" class="btn btn-ghost btn-small" data-fac-recibir-sin-foto>Recibir sin foto</button>'}` : '');
 }
@@ -3699,6 +3772,7 @@ async function facBuscarEnCorreo(miSeq){
   if(c){ facUsarCorreo(c, false); return; }
   const box = document.getElementById('facCorreoMatch');
   box.style.display = 'block'; box.textContent = 'Aún no llega al correo de facturación: se unirá sola cuando llegue.';
+  FAC_SIMPLE.buscado = true; facSimplePintar();
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-fac-recibir-sin-foto]'); if(!b || !FAC_CORREO_MATCH) return;
@@ -4044,6 +4118,7 @@ async function facturasProcesarFoto(file, miSeq){
   }
   if(miSeq !== FAC_FOTO_SEQ) return;
   await facturasLeerConIA(archivo, miSeq);
+  if(miSeq === FAC_FOTO_SEQ){ FAC_SIMPLE.estado = 'listo'; facSimplePintar(); }
 }
 
 async function facturasLeerConIA(file, miSeq){
@@ -4149,6 +4224,8 @@ document.getElementById('facGuardar').addEventListener('click', async () => {
   };
 
   const btn = document.getElementById('facGuardar'); btn.disabled = true; btn.textContent = 'Guardando...';
+  const simple = facModoSimple(), prodsCorreo = FAC_CORREO_MATCH && Array.isArray(FAC_CORREO_MATCH.productos) ? FAC_CORREO_MATCH.productos : [];
+  if(simple){ FAC_SIMPLE.guardando = true; facSimplePintar(); }
   try {
     let blob = FAC_FOTO, tipo = FAC_FOTO.type, ext = (FAC_FOTO.name.split('.').pop() || 'jpg').toLowerCase();
     if(/^image\//.test(FAC_FOTO.type)){
@@ -4170,9 +4247,14 @@ document.getElementById('facGuardar').addEventListener('click', async () => {
       cufe: cufe || null, verificacion
     }).select('*, orders(codigo)').single();
     if(error) throw error;
-    showToast('Factura guardada', 'ok');
-    // Enseguida: ¿llegó todo? Si no, se anotan las novedades (faltó / devolución).
-    facNovAbrir(Object.assign(nueva, { facturas_novedades: [] }), true);
+    if(simple){
+      if(FAC_SIMPLE.falto) facNovAbrir(Object.assign(nueva, { facturas_novedades: [] }), true, prodsCorreo);
+      else showToast('Listo. Factura guardada en ' + currentArea.name, 'ok');
+    } else {
+      showToast('Factura guardada', 'ok');
+      // Enseguida: ¿llegó todo? Si no, se anotan las novedades (faltó / devolución).
+      facNovAbrir(Object.assign(nueva, { facturas_novedades: [] }), true);
+    }
     document.getElementById('facCufe').value = ''; FAC_QR = {}; FAC_GIRO = { grados: 0, fuente: null };
     document.getElementById('facQrInfo').style.display = 'none';
     document.getElementById('facProveedor').value = '';
@@ -4191,6 +4273,7 @@ document.getElementById('facGuardar').addEventListener('click', async () => {
     showToast('Error al guardar la factura: ' + (e.message || e), 'danger');
   } finally {
     btn.disabled = false; btn.textContent = 'Guardar factura';
+    FAC_SIMPLE.guardando = false; facSimplePintar();
   }
 });
 
@@ -4207,8 +4290,8 @@ async function facturasCargarLista(){
     return b;
   };
   const q = { select: cols => filtrar(supa.from('facturas').select(cols)) };
-  let { data, error } = await q.select('*, locations(name), areas(name), orders(codigo), facturas_novedades(id, estado), facturas_correo(*)');
-  if(error){ ({ data, error } = await q.select('*, locations(name), areas(name), orders(codigo), facturas_novedades(id, estado)')); }
+  let { data, error } = await q.select('*, locations(name), areas(name), orders(codigo), facturas_novedades(id, estado, tipo, producto, cantidad, unidad), facturas_correo(*)');
+  if(error){ ({ data, error } = await q.select('*, locations(name), areas(name), orders(codigo), facturas_novedades(id, estado, tipo, producto, cantidad, unidad)')); }
   if(error){ wrap.innerHTML = '<div class="empty-note">No se pudo cargar la lista de facturas.</div>'; return; }
   FACTURAS_LISTA = data || [];
   // Llegaron por correo y ninguna sede subió la foto todavía (las ven Facturas, super admin y admin del punto).
@@ -4399,12 +4482,34 @@ function facCorreoPendBind(wrap){
   }));
 }
 
+function facturasPintarListaSimple(wrap){
+  if(!FACTURAS_LISTA.length){ wrap.innerHTML = '<div class="empty-list">Todavía no hay facturas en ' + escapeHtml(currentArea.name) + '.</div>'; return; }
+  const cant = n => n.cantidad != null ? ' ' + String(n.cantidad).replace('.', ',') + (n.unidad ? ' ' + n.unidad : '') : '';
+  const estado = f => {
+    const nov = f.facturas_novedades || [];
+    const abiertas = nov.filter(n => n.estado === 'abierta');
+    if(abiertas.length) return `<span class="badge danger">Faltó: ${escapeHtml(abiertas.map(n => (n.producto || 'producto') + cant(n)).join(', '))}</span>`;
+    if(nov.length) return '<span class="badge ok">Faltante resuelto</span>';
+    return '<span class="badge ok">Llegó completo</span>';
+  };
+  wrap.innerHTML = FACTURAS_LISTA.slice(0, 60).map(f => `<div class="fac-s-item"><div>
+      <b>${escapeHtml(f.proveedor || 'Sin proveedor')}</b><br>
+      <small>${f.numero_factura ? escapeHtml(f.numero_factura) + ' · ' : ''}${escapeHtml(fmtMoney(f.monto) || 'sin total')} · ${new Date(f.fecha_factura + 'T00:00:00').toLocaleDateString('es-CO')}</small>
+      <div style="margin-top:4px;">${estado(f)}</div></div>
+    <div class="acc"><button class="btn btn-ghost btn-small" data-fac-ver="${f.id}">Ver</button><button class="btn btn-secondary btn-small" data-fac-nov="${f.id}">Faltó algo</button></div></div>`).join('');
+  wrap.querySelectorAll('[data-fac-ver]').forEach(b => b.addEventListener('click', () => { const f = FACTURAS_LISTA.find(x => x.id === b.dataset.facVer); if(f) facVisorAbrir(f); }));
+  wrap.querySelectorAll('[data-fac-nov]').forEach(b => b.addEventListener('click', () => {
+    const f = FACTURAS_LISTA.find(x => x.id === b.dataset.facNov); if(!f) return;
+    const c = facCorreoDe(f); facNovAbrir(f, false, c && Array.isArray(c.productos) ? c.productos : []);
+  }));
+}
+
 /* ---------- Novedades de la factura: faltó producto / devolución (sql/facturas_novedades.sql) ---------- */
 const FAC_NOV_TIPOS = { falto: 'Faltó producto', devolucion: 'Devolución' };
 const FAC_NOV = { f: null, nueva: false, items: [], prods: {} };
 function facNovPuedeResolver(){ return !!(profile && (profile.is_super_admin || esFacturas() || isAdminRole())); }
 function facNovCerrar(){ const m = document.getElementById('facNov'); if(m) m.classList.remove('open'); FAC_NOV.f = null; }
-async function facNovAbrir(f, nueva){
+async function facNovAbrir(f, nueva, prodsCorreo){
   let m = document.getElementById('facNov');
   if(!m){
     m = document.createElement('div'); m.id = 'facNov'; m.className = 'modal-overlay';
@@ -4419,22 +4524,42 @@ async function facNovAbrir(f, nueva){
       if(p){ const u = document.getElementById('facNovUnidad'); if(p.unidad && !u.value.trim()) u.value = p.unidad; }
     });
   }
-  FAC_NOV.f = f; FAC_NOV.nueva = !!nueva; FAC_NOV.items = []; FAC_NOV.prods = {};
+  FAC_NOV.f = f; FAC_NOV.nueva = !!nueva; FAC_NOV.items = []; FAC_NOV.prods = {}; FAC_NOV.simple = facModoSimple();
   m.classList.add('open');
   document.getElementById('facNovCont').innerHTML = '<div class="empty-note">Cargando...</div>';
   // Productos para elegir: los del pedido asociado y los que leyó la IA en la factura.
   const prods = [];
+  // Los productos de la factura del correo (datos oficiales de la DIAN) van primero.
+  (prodsCorreo || []).forEach(p => prods.push({ nombre: p.descripcion, code: null, unidad: facUnidad(p.unidad) || null, cantidad: p.cantidad, de: 'correo' }));
   if(f.order_id){
     const { data } = await supa.from('order_items').select('ingredient_code, ingredient_name, cantidad, unidad').eq('order_id', f.order_id);
     (data || []).forEach(it => prods.push({ nombre: it.ingredient_name || it.ingredient_code, code: it.ingredient_code, unidad: it.unidad, cantidad: it.cantidad, de: 'pedido' }));
   }
-  ((f.verificacion || {}).productos || []).forEach(p => prods.push({ nombre: p.descripcion, code: null, unidad: p.unidad, cantidad: p.cantidad, de: 'factura' }));
+  if(!(prodsCorreo || []).length) ((f.verificacion || {}).productos || []).forEach(p => prods.push({ nombre: p.descripcion, code: null, unidad: p.unidad, cantidad: p.cantidad, de: 'factura' }));
   prods.forEach(p => { const k = String(p.nombre || '').trim().toLowerCase(); if(k && !FAC_NOV.prods[k]) FAC_NOV.prods[k] = p; });
   const { data: items, error } = await supa.from('facturas_novedades').select('*').eq('factura_id', f.id).order('created_at');
   if(FAC_NOV.f !== f) return;
   if(error){ document.getElementById('facNovCont').innerHTML = '<div class="empty-note">No se pudieron cargar las novedades: ' + escapeHtml(error.message) + '</div>'; return; }
   FAC_NOV.items = items || [];
-  await facNovPintar();
+  if(FAC_NOV.simple) facNovSimplePintar(); else await facNovPintar();
+}
+// Vista simple: marcar lo que faltó (con su cantidad) y reportarlo de una vez.
+function facNovSimplePintar(){
+  const f = FAC_NOV.f; if(!f) return;
+  const prods = Object.values(FAC_NOV.prods);
+  const cant = n => n.cantidad != null ? ' · ' + String(n.cantidad).replace('.', ',') + (n.unidad ? ' ' + n.unidad : '') : '';
+  const ya = FAC_NOV.items;
+  document.getElementById('facNovCont').innerHTML = `
+    <div class="fac-visor-cab"><div><h3 id="facNovTit">¿Qué faltó?</h3>
+      <div class="modal-sub">${escapeHtml(f.proveedor || 'Sin proveedor')}${f.numero_factura ? ' · ' + escapeHtml(f.numero_factura) : ''}</div></div>
+      <button type="button" class="btn btn-secondary btn-small" data-nov-cerrar>Cerrar</button></div>
+    ${ya.length ? `<div class="empty-note" style="margin-bottom:10px;"><b>Ya reportado:</b> ${ya.map(n => escapeHtml(n.producto) + escapeHtml(cant(n)) + (n.estado === 'resuelta' ? ' (resuelto)' : '')).join(' · ')}</div>` : ''}
+    <div id="facFaltaLista">${prods.map((p, k) => `<div class="fac-falta-fila"><label><input type="checkbox" data-falta-k="${k}"> ${escapeHtml(p.nombre)}</label>
+      <span class="fac-falta-q" hidden><input type="text" inputmode="decimal" data-falta-q="${k}" value="${p.cantidad != null ? escapeHtml(String(p.cantidad)) : ''}" aria-label="Cantidad que faltó de ${escapeHtml(p.nombre)}"> ${escapeHtml(p.unidad || '')}</span></div>`).join('')
+      || '<div class="empty-note">Esta factura no trae la lista de productos. Escribe lo que faltó:</div>'}</div>
+    <div class="fac-falta-fila"><label style="flex:1;"><input type="text" id="facFaltaOtro" list="facNovProds" placeholder="${prods.length ? '+ Otro producto' : 'Producto que faltó'}" aria-label="Otro producto que faltó"></label>
+      <span class="fac-falta-q"><input type="text" inputmode="decimal" id="facFaltaOtroCant" placeholder="Cant." aria-label="Cantidad"></span></div>
+    <button type="button" class="btn btn-accent" data-falta-reportar style="width:100%; margin-top:12px; min-height:50px;">Reportar faltante</button>`;
 }
 async function facNovPintar(){
   const f = FAC_NOV.f; if(!f) return;
@@ -4481,7 +4606,10 @@ async function facNovPintar(){
     </form>`;
 }
 async function facNovClick(e){
+  const chk = e.target.closest('[data-falta-k]');
+  if(chk){ const q = chk.closest('.fac-falta-fila').querySelector('.fac-falta-q'); q.hidden = !chk.checked; if(chk.checked) q.querySelector('input').select(); return; }
   const t = e.target.closest('button'); if(!t) return;
+  if(t.hasAttribute('data-falta-reportar')){ facNovReportarFaltantes(t); return; }
   if(t.hasAttribute('data-nov-cerrar')){ facNovCerrar(); return; }
   const f = FAC_NOV.f; if(!f) return;
   if(t.dataset.novResolver){
@@ -4532,16 +4660,40 @@ async function facNovClick(e){
     }
   }
 }
+async function facNovReportarFaltantes(t){
+  const f = FAC_NOV.f; if(!f) return;
+  const prods = Object.values(FAC_NOV.prods);
+  const numero = v => { v = String(v || '').trim(); if(!v) return null; const x = parseFloat(v.replace(',', '.')); return isFinite(x) ? x : null; };
+  const filas = [];
+  document.querySelectorAll('#facFaltaLista [data-falta-k]:checked').forEach(c => {
+    const p = prods[+c.dataset.faltaK]; if(!p) return;
+    filas.push({ producto: p.nombre, ingredient_code: p.code || null, unidad: p.unidad || null, cantidad: numero(document.querySelector(`[data-falta-q="${c.dataset.faltaK}"]`).value) });
+  });
+  const otro = document.getElementById('facFaltaOtro').value.trim();
+  if(otro) filas.push({ producto: otro, ingredient_code: null, unidad: null, cantidad: numero(document.getElementById('facFaltaOtroCant').value) });
+  if(!filas.length){ showToast('Marca o escribe qué producto faltó', 'warn'); return; }
+  t.disabled = true; t.textContent = 'Reportando…';
+  const { data, error } = await supa.from('facturas_novedades').insert(filas.map(x => ({
+    ...x, factura_id: f.id, area_id: f.area_id, tipo: 'falto', creado_por_nombre: profile.name || session.user.email
+  }))).select('*');
+  if(error){ t.disabled = false; t.textContent = 'Reportar faltante'; showToast('No se pudo reportar: ' + error.message, 'danger'); return; }
+  FAC_NOV.items.push(...(data || []));
+  (data || []).forEach(n => supa.rpc('factura_novedad_avisar', { p_id: n.id }));
+  facNovSincronizar();
+  showToast('Faltante reportado. Facturas ya fue avisado.', 'ok');
+  facNovCerrar(); facturasPintarLista();
+}
 // Pasa las novedades del modal a la factura de la lista (para los badges y el filtro).
 function facNovSincronizar(){
   const f = FAC_NOV.f; if(!f) return;
-  const resumen = FAC_NOV.items.map(n => ({ id: n.id, estado: n.estado }));
+  const resumen = FAC_NOV.items.map(n => ({ id: n.id, estado: n.estado, tipo: n.tipo, producto: n.producto, cantidad: n.cantidad, unidad: n.unidad }));
   f.facturas_novedades = resumen;
   const enLista = FACTURAS_LISTA.find(x => x.id === f.id); if(enLista && enLista !== f) enLista.facturas_novedades = resumen;
   if(document.getElementById('facLista')) facturasPintarLista();
 }
 
 function facCorreoPendHtml(){
+  if(facModoSimple()) return '';
   const global = facturasModoGlobal();
   const porRecibir = FAC_CORREO_PEND.filter(c => !c.area_id && (global || facCorreoParaMiArea(c)));
   const sinFoto = FAC_CORREO_PEND.filter(c => c.area_id && (global || c.area_id === currentArea.id));
@@ -4560,6 +4712,7 @@ function facCorreoPendHtml(){
 }
 function facturasPintarLista(){
   const wrap = document.getElementById('facLista');
+  if(facModoSimple()) return facturasPintarListaSimple(wrap);
   if(FACTURAS_LISTA.length === 0){ wrap.innerHTML = facCorreoPendHtml() + '<div class="empty-list">Todavía no hay facturas registradas.</div>'; facCorreoPendBind(wrap); return; }
   const abiertas = f => (f.facturas_novedades || []).filter(n => n.estado === 'abierta').length;
   const soloNov = document.getElementById('facSoloNov').checked;
