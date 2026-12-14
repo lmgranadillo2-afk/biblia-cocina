@@ -2340,7 +2340,7 @@ nav.tabs button{position:relative;}
       <div class="admin-header" style="margin-top:28px;">
         <h3 id="facListaTit">Facturas registradas</h3>
         <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-          <select id="facFiltroEstado" aria-label="Filtrar por estado"><option value="">Todas</option><option value="sin">Sin recibir (solo en el correo)</option><option value="rec">Recibidas en el punto</option></select>
+          <select id="facFiltroEstado" aria-label="Filtrar por estado"><option value="">Todas</option><option value="sin">Sin recibir (solo en el correo)</option><option value="rec">Recibidas en el punto</option><option value="desc">Descargadas</option><option value="nodesc">Sin descargar</option></select>
           <label id="facSoloNovLbl" style="display:flex; gap:6px; align-items:center; font-size:13px;"><input type="checkbox" id="facSoloNov"> Solo con novedades abiertas</label>
           <select id="facFiltroPunto"><option value="">Todos los puntos</option></select>
         </div>
@@ -4724,12 +4724,14 @@ function facturasPintarLista(){
   if(facModoSimple()) return facturasPintarListaSimple(wrap);
   const estadoFiltro = document.getElementById('facFiltroEstado').value;
   if(estadoFiltro === 'sin'){ const h = facCorreoPendHtml(); wrap.innerHTML = h || '<div class="empty-list">No hay facturas sin recibir: todo lo que llegó al correo ya lo recibió el punto.</div>'; facCorreoPendBind(wrap); return; }
-  const pendHtml = estadoFiltro === 'rec' ? () => '' : facCorreoPendHtml;
+  const pendHtml = estadoFiltro ? () => '' : facCorreoPendHtml;
   if(FACTURAS_LISTA.length === 0){ wrap.innerHTML = pendHtml() + '<div class="empty-list">Todavía no hay facturas registradas.</div>'; facCorreoPendBind(wrap); return; }
   const abiertas = f => (f.facturas_novedades || []).filter(n => n.estado === 'abierta').length;
   const soloNov = document.getElementById('facSoloNov').checked;
-  const lista = soloNov ? FACTURAS_LISTA.filter(f => abiertas(f) > 0) : FACTURAS_LISTA;
-  if(lista.length === 0){ wrap.innerHTML = '<div class="empty-list">No hay facturas con novedades abiertas.</div>'; return; }
+  let lista = soloNov ? FACTURAS_LISTA.filter(f => abiertas(f) > 0) : FACTURAS_LISTA;
+  if(estadoFiltro === 'desc') lista = lista.filter(f => f.descargada_at);
+  if(estadoFiltro === 'nodesc') lista = lista.filter(f => !f.descargada_at);
+  if(lista.length === 0){ wrap.innerHTML = '<div class="empty-list">' + (estadoFiltro === 'desc' ? 'No hay facturas descargadas.' : estadoFiltro === 'nodesc' ? 'No hay facturas sin descargar.' : 'No hay facturas con novedades abiertas.') + '</div>'; return; }
   wrap.innerHTML = pendHtml() + lista.map(f => `
     <div class="kanban-card" style="margin-bottom:8px;">
       <div class="kc-head"><span class="kc-code">${f.proveedor ? escapeHtml(f.proveedor) : 'Sin proveedor'}</span><span class="badge info">${fmtMoney(f.monto) || 'sin monto'}</span></div>
