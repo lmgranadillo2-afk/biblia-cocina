@@ -1162,7 +1162,18 @@ nav.tabs button{position:relative;}
 .fac-nov-fila input{width:100%;}
 @media (max-width:520px){ .fac-nov-fila{grid-template-columns:1fr 1fr;} .fac-nov-fila > :last-child{grid-column:1 / -1;} }
 .fac-visor-acc{display:flex; gap:8px;}
-.fac-visor-cont{display:flex; justify-content:center; align-items:flex-start; max-height:75vh; overflow:auto; background:var(--surface-2); border-radius:12px; padding:var(--space-2);}
+.fac-visor-tabs{display:flex; gap:4px; border-bottom:1px solid var(--border); margin-bottom:var(--space-3);}
+.fac-visor-tabs button{background:none; border:0; border-bottom:2px solid transparent; padding:8px 14px; font:inherit; font-weight:600; color:var(--text-muted); cursor:pointer;}
+.fac-visor-tabs button[aria-selected="true"]{color:var(--text); border-bottom-color:var(--accent);}
+.fac-visor-tabs button:disabled{opacity:.45; cursor:not-allowed;}
+.fac-correo-pend{border:1px solid var(--border); border-radius:12px; padding:var(--space-3); margin-bottom:var(--space-4); background:var(--surface-2);}
+.fac-correo-pend h4{margin:0 0 6px;}
+.fac-correo-fila{display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--border);}
+.fac-correo-fila:first-of-type{border-top:0;}
+.fac-xml-tabla{width:100%; border-collapse:collapse; font-size:13px; background:var(--surface); border-radius:8px;}
+.fac-xml-tabla th, .fac-xml-tabla td{padding:6px 8px; border-bottom:1px solid var(--border); text-align:left;}
+.fac-xml-tabla td.n{text-align:right; font-variant-numeric:tabular-nums;}
+.fac-visor-cont{display:flex; flex-direction:column; justify-content:flex-start; align-items:center; max-height:75vh; overflow:auto; background:var(--surface-2); border-radius:12px; padding:var(--space-2);}
 .fac-visor-img{max-width:100%; height:auto; border-radius:8px; box-shadow:var(--shadow-1);}
 .fac-visor-pdf{width:100%; height:72vh; border:0; border-radius:8px; background:var(--surface);}
 .modal-box.fac-escaner{max-width:min(520px, 96vw); width:100%; padding:var(--space-4);}
@@ -4147,19 +4158,28 @@ document.getElementById('facSoloNov').addEventListener('change', () => facturasP
 async function facturasCargarLista(){
   const wrap = document.getElementById('facLista');
   wrap.innerHTML = '<div class="empty-note">Cargando...</div>';
-  let q = supa.from('facturas').select('*, locations(name), areas(name), orders(codigo), facturas_novedades(id, estado)')
-    .order('fecha_factura', { ascending: false }).order('created_at', { ascending: false }).limit(300);
-  if(facturasModoGlobal()){
-    const locId = document.getElementById('facFiltroPunto').value;
-    if(locId) q = q.eq('location_id', locId);
-  } else {
-    q = q.eq('area_id', currentArea.id);
-  }
-  const { data, error } = await q;
+  const filtrar = b => {
+    b = b.order('fecha_factura', { ascending: false }).order('created_at', { ascending: false }).limit(300);
+    if(facturasModoGlobal()){ const locId = document.getElementById('facFiltroPunto').value; if(locId) b = b.eq('location_id', locId); }
+    else b = b.eq('area_id', currentArea.id);
+    return b;
+  };
+  const q = { select: cols => filtrar(supa.from('facturas').select(cols)) };
+  let { data, error } = await q.select('*, locations(name), areas(name), orders(codigo), facturas_novedades(id, estado), facturas_correo(*)');
+  if(error){ ({ data, error } = await q.select('*, locations(name), areas(name), orders(codigo), facturas_novedades(id, estado)')); }
   if(error){ wrap.innerHTML = '<div class="empty-note">No se pudo cargar la lista de facturas.</div>'; return; }
   FACTURAS_LISTA = data || [];
+  // Llegaron por correo y ninguna sede subió la foto todavía (las ven Facturas, super admin y admin del punto).
+  let qc = supa.from('facturas_correo').select('*, locations(name)').is('factura_id', null).order('recibida_at', { ascending: false }).limit(100);
+  if(facturasModoGlobal()){ const locId = document.getElementById('facFiltroPunto').value; if(locId) qc = qc.eq('location_id', locId); }
+  else qc = qc.eq('location_id', currentLocation.id);
+  const rc = await qc;
+  FAC_CORREO_PEND = rc.error ? [] : (rc.data || []);
   facturasPintarLista();
 }
+let FAC_CORREO_PEND = [];
+// La factura del correo unida a una foto (PostgREST la trae como objeto o lista).
+function facCorreoDe(f){ const c = f && f.facturas_correo; return Array.isArray(c) ? (c[0] || null) : (c || null); }
 
 // Nombre de archivo que se entiende: factura_<proveedor>_<fecha>_<número>.<ext>
 function facNombreArchivo(f){
@@ -4169,7 +4189,7 @@ function facNombreArchivo(f){
 }
 // Visor de la factura dentro de la app (foto o PDF) con descarga. El archivo se baja como blob (bucket privado);
 // el CSP de vercel.json permite blob: en img-src y frame-src.
-const FAC_VISOR = { url: null, nombre: '', f: null };
+const FAC_VISOR = { url: null, nombre: '', f: null, pestana: 'foto' };
 // Marca la factura como descargada (para todos). Si falla (ej. falta correr sql/facturas_descargada.sql) no estorba la descarga.
 async function facMarcarDescargada(f){
   if(!f) return;
@@ -4208,14 +4228,18 @@ async function facPdfEnHojas(blob, cont, sigue){
     caja.appendChild(cv);
   }
 }
-async function facVisorAbrir(f){
+async function facVisorAbrir(f, pestana){
   let m = document.getElementById('facVisor');
   if(!m){
     m = document.createElement('div'); m.id = 'facVisor'; m.className = 'modal-overlay';
     m.innerHTML = `<div class="modal-box fac-visor" role="dialog" aria-modal="true" aria-labelledby="facVisorTit">
         <div class="fac-visor-cab"><div><h3 id="facVisorTit"></h3><div class="modal-sub" id="facVisorSub"></div></div>
           <div class="fac-visor-acc"><button type="button" class="btn btn-accent btn-small" id="facVisorBajar" disabled>Descargar</button><button type="button" class="btn btn-secondary btn-small" id="facVisorCerrar">Cerrar</button></div></div>
-        <div class="fac-visor-cont" id="facVisorCont"></div></div>`;
+        <div class="fac-visor-tabs" role="tablist" aria-label="Documento">
+          <button type="button" role="tab" id="facTabFoto" data-fac-tab="foto">Foto</button>
+          <button type="button" role="tab" id="facTabCorreo" data-fac-tab="correo">Correo</button>
+        </div>
+        <div class="fac-visor-cont" id="facVisorCont" role="tabpanel"></div></div>`;
     document.body.appendChild(m);
     m.addEventListener('click', e => { if(e.target === m) facVisorCerrar(); });
     document.getElementById('facVisorCerrar').addEventListener('click', facVisorCerrar);
@@ -4224,31 +4248,65 @@ async function facVisorAbrir(f){
       if(!FAC_VISOR.url) return;
       const a = document.createElement('a'); a.href = FAC_VISOR.url; a.download = FAC_VISOR.nombre; document.body.appendChild(a); a.click(); a.remove();
       showToast('Descargando ' + FAC_VISOR.nombre, 'ok');
-      facMarcarDescargada(FAC_VISOR.f);
+      if(FAC_VISOR.f && FAC_VISOR.f.id && FAC_VISOR.pestana === 'foto') facMarcarDescargada(FAC_VISOR.f);
     });
+    m.querySelectorAll('[data-fac-tab]').forEach(b => b.addEventListener('click', () => { if(!b.disabled && FAC_VISOR.f) facVisorMostrar(b.dataset.facTab); }));
   }
   facVisorCerrar(); FAC_VISOR.f = f;
-  document.getElementById('facVisorTit').textContent = f.proveedor || 'Factura';
-  document.getElementById('facVisorSub').textContent = [new Date(f.fecha_factura + 'T00:00:00').toLocaleDateString('es-CO'), f.numero_factura ? 'N.º ' + f.numero_factura : '', fmtMoney(f.monto)].filter(Boolean).join(' · ');
-  const cont = document.getElementById('facVisorCont'), bajar = document.getElementById('facVisorBajar');
-  cont.innerHTML = '<div class="empty-note">Cargando la factura...</div>'; bajar.disabled = true;
+  const c = facCorreoDe(f);
+  // Título como en la factura oficial: "Factura FEP8378 | PROVEEDOR"
+  const numero = (c && c.numero) || f.numero_factura, prov = (c && c.proveedor) || f.proveedor;
+  document.getElementById('facVisorTit').textContent = (numero ? 'Factura ' + numero : 'Factura') + (prov ? ' | ' + prov : '');
+  const fecha = (c && c.fecha) || f.fecha_factura;
+  document.getElementById('facVisorSub').textContent = [fecha ? new Date(fecha + 'T00:00:00').toLocaleDateString('es-CO') : '', c && c.nit_emisor ? 'NIT ' + c.nit_emisor : '', fmtMoney((c && c.total) ?? f.monto)].filter(Boolean).join(' · ');
+  document.getElementById('facTabFoto').disabled = !f.foto_path;
+  document.getElementById('facTabFoto').title = f.foto_path ? '' : 'La sede todavía no subió la foto';
+  document.getElementById('facTabCorreo').disabled = !c;
+  document.getElementById('facTabCorreo').title = c ? '' : 'Todavía no llega al correo de facturación';
   m.classList.add('open');
-  if(!f.foto_path){ cont.innerHTML = '<div class="empty-note">Esta factura no tiene archivo.</div>'; return; }
-  const { data, error } = await supa.storage.from('facturas').download(f.foto_path);
-  if(!m.classList.contains('open')) return;
-  if(error || !data){ cont.innerHTML = '<div class="empty-note">No se pudo abrir la factura: ' + escapeHtml(error ? error.message : 'sin archivo') + '</div>'; return; }
-  const esPdf = data.type === 'application/pdf' || /\.pdf$/i.test(f.foto_path);
+  facVisorMostrar(pestana || (f.foto_path ? 'foto' : 'correo'));
+}
+// Muestra la pestaña: Foto (lo que subió la sede) o Correo (PDF oficial del proveedor + datos del XML de la DIAN).
+async function facVisorMostrar(pestana){
+  const f = FAC_VISOR.f, c = facCorreoDe(f), m = document.getElementById('facVisor');
+  const cont = document.getElementById('facVisorCont'), bajar = document.getElementById('facVisorBajar');
+  FAC_VISOR.pestana = pestana;
+  ['foto', 'correo'].forEach(t => document.getElementById(t === 'foto' ? 'facTabFoto' : 'facTabCorreo').setAttribute('aria-selected', String(t === pestana)));
+  if(FAC_VISOR.url){ URL.revokeObjectURL(FAC_VISOR.url); FAC_VISOR.url = null; }
+  bajar.disabled = true;
+  const bucket = pestana === 'foto' ? 'facturas' : 'facturas-correo', path = pestana === 'foto' ? f.foto_path : (c && c.pdf_path);
+  const datosXml = pestana === 'correo' && c ? facXmlResumenHtml(c) : '';
+  if(!path){ cont.innerHTML = datosXml || '<div class="empty-note">Esta factura no tiene archivo.</div>'; return; }
+  cont.innerHTML = '<div class="empty-note">Cargando la factura...</div>';
+  const { data, error } = await supa.storage.from(bucket).download(path);
+  if(!m.classList.contains('open') || FAC_VISOR.f !== f || FAC_VISOR.pestana !== pestana) return;
+  if(error || !data){ cont.innerHTML = datosXml || '<div class="empty-note">No se pudo abrir la factura: ' + escapeHtml(error ? error.message : 'sin archivo') + '</div>'; return; }
+  const esPdf = data.type === 'application/pdf' || /\.pdf$/i.test(path);
   const blob = esPdf && data.type !== 'application/pdf' ? new Blob([data], { type: 'application/pdf' }) : data;
-  FAC_VISOR.url = URL.createObjectURL(blob); FAC_VISOR.nombre = facNombreArchivo(f);
+  FAC_VISOR.url = URL.createObjectURL(blob);
+  FAC_VISOR.nombre = pestana === 'foto' ? facNombreArchivo(f) : facNombreArchivo({ ...f, foto_path: path, proveedor: c.proveedor, numero_factura: c.numero, fecha_factura: c.fecha }).replace(/^factura_/, 'factura_correo_');
   bajar.disabled = false;
   // Celulares (Android no muestra PDF dentro de la página): se dibuja cada hoja como imagen con pdf.js.
   if(esPdf && (navigator.pdfViewerEnabled === false || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))){
     cont.innerHTML = '<div class="empty-note">Abriendo la factura...</div>';
-    try { await facPdfEnHojas(blob, cont, () => m.classList.contains('open') && FAC_VISOR.f === f); return; }
-    catch(e){ console.warn('pdf.js no pudo mostrar la factura:', e); }
+    try {
+      await facPdfEnHojas(blob, cont, () => m.classList.contains('open') && FAC_VISOR.f === f && FAC_VISOR.pestana === pestana);
+      if(datosXml) cont.insertAdjacentHTML('beforeend', datosXml);
+      return;
+    } catch(e){ console.warn('pdf.js no pudo mostrar la factura:', e); }
   }
-  cont.innerHTML = esPdf ? `<iframe class="fac-visor-pdf" title="Factura en PDF" src="${FAC_VISOR.url}"></iframe>`
-    : `<img class="fac-visor-img" alt="Foto de la factura" src="${FAC_VISOR.url}">`;
+  cont.innerHTML = (esPdf ? `<iframe class="fac-visor-pdf" title="Factura en PDF" src="${FAC_VISOR.url}"></iframe>`
+    : `<img class="fac-visor-img" alt="Foto de la factura" src="${FAC_VISOR.url}">`) + datosXml;
+}
+// Datos oficiales leídos del XML de la DIAN (debajo del PDF del correo).
+function facXmlResumenHtml(c){
+  const prods = Array.isArray(c.productos) ? c.productos : [];
+  return `<div style="width:100%; margin-top:var(--space-3);">
+    <div class="field-help" style="margin-bottom:6px;">Datos oficiales del XML de la DIAN · CUFE ${escapeHtml(String(c.cufe || '').slice(0, 16))}… · <a href="${DIAN_URL(c.cufe)}" target="_blank" rel="noopener">Ver en la DIAN</a></div>
+    ${prods.length ? `<table class="fac-xml-tabla"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead><tbody>
+      ${prods.map(p => `<tr><td>${escapeHtml(p.descripcion || '')}</td><td class="n">${p.cantidad ?? ''} ${escapeHtml(p.unidad || '')}</td><td class="n">${fmtMoney(p.precio) || ''}</td><td class="n">${fmtMoney(p.total) || ''}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="3">Subtotal</td><td class="n">${fmtMoney(c.subtotal) || ''}</td></tr><tr><td colspan="3">Impuestos</td><td class="n">${fmtMoney(c.iva) || '$0'}</td></tr><tr><th colspan="3">Total</th><th class="n">${fmtMoney(c.total) || ''}</th></tr></tfoot></table>` : ''}
+  </div>`;
 }
 // Lo que revisó la app al subirla + novedades abiertas/resueltas, en una línea de badges.
 function facRevisionHtml(f, abiertas){
@@ -4261,6 +4319,13 @@ function facRevisionHtml(f, abiertas){
   if(abiertas) b.push(`<span class="badge danger">${abiertas} novedad${abiertas === 1 ? '' : 'es'} abierta${abiertas === 1 ? '' : 's'}</span>`);
   else if(tot) b.push('<span class="badge neutral">Novedades resueltas</span>');
   return b.length ? `<div class="kc-meta fac-badges">${b.join(' ')}</div>` : '';
+}
+
+function facCorreoPendBind(wrap){
+  wrap.querySelectorAll('[data-fac-correo-ver]').forEach(b => b.addEventListener('click', () => {
+    const c = FAC_CORREO_PEND.find(x => x.id === b.dataset.facCorreoVer);
+    if(c) facVisorAbrir({ id: null, soloCorreo: true, facturas_correo: c, proveedor: c.proveedor, numero_factura: c.numero, fecha_factura: c.fecha, monto: c.total }, 'correo');
+  }));
 }
 
 /* ---------- Novedades de la factura: faltó producto / devolución (sql/facturas_novedades.sql) ---------- */
@@ -4405,17 +4470,26 @@ function facNovSincronizar(){
   if(document.getElementById('facLista')) facturasPintarLista();
 }
 
+function facCorreoPendHtml(){
+  if(!FAC_CORREO_PEND.length) return '';
+  return `<div class="fac-correo-pend"><h4>Llegaron por correo · falta recibir en la sede (${FAC_CORREO_PEND.length})</h4>
+    <div class="field-help" style="margin-bottom:6px;">Cuando la sede tome la foto de la factura, se une sola con la del correo.</div>
+    ${FAC_CORREO_PEND.map(c => `<div class="fac-correo-fila"><div><b>${escapeHtml(c.numero || 'Sin número')}</b> · ${escapeHtml(c.proveedor || 'Proveedor')}
+      <div class="kc-meta">${c.locations ? escapeHtml(c.locations.name) + ' · ' : ''}${c.fecha ? new Date(c.fecha + 'T00:00:00').toLocaleDateString('es-CO') : ''} · ${fmtMoney(c.total) || ''}${c.tipo !== 'factura' ? ' · ' + (c.tipo === 'nota_credito' ? 'Nota crédito' : 'Nota débito') : ''}</div></div>
+      <button class="btn btn-secondary btn-small" data-fac-correo-ver="${c.id}">Ver</button></div>`).join('')}</div>`;
+}
 function facturasPintarLista(){
   const wrap = document.getElementById('facLista');
-  if(FACTURAS_LISTA.length === 0){ wrap.innerHTML = '<div class="empty-list">Todavía no hay facturas registradas.</div>'; return; }
+  if(FACTURAS_LISTA.length === 0){ wrap.innerHTML = facCorreoPendHtml() + '<div class="empty-list">Todavía no hay facturas registradas.</div>'; facCorreoPendBind(wrap); return; }
   const abiertas = f => (f.facturas_novedades || []).filter(n => n.estado === 'abierta').length;
   const soloNov = document.getElementById('facSoloNov').checked;
   const lista = soloNov ? FACTURAS_LISTA.filter(f => abiertas(f) > 0) : FACTURAS_LISTA;
   if(lista.length === 0){ wrap.innerHTML = '<div class="empty-list">No hay facturas con novedades abiertas.</div>'; return; }
-  wrap.innerHTML = lista.map(f => `
+  wrap.innerHTML = facCorreoPendHtml() + lista.map(f => `
     <div class="kanban-card" style="margin-bottom:8px;">
       <div class="kc-head"><span class="kc-code">${f.proveedor ? escapeHtml(f.proveedor) : 'Sin proveedor'}</span><span class="badge info">${fmtMoney(f.monto) || 'sin monto'}</span></div>
       ${facRevisionHtml(f, abiertas(f))}
+      ${facCorreoDe(f) ? '<div class="kc-meta"><span class="badge ok" title="La factura electrónica llegó al correo y se unió con la foto">Llegó por correo</span></div>' : (f.created_at >= '2026-12-14' ? '<div class="kc-meta"><span class="badge neutral" title="Todavía no llega al correo de facturación">Sin correo aún</span></div>' : '')}
       <div class="kc-meta">${f.locations ? escapeHtml(f.locations.name) + ' · ' : ''}${f.areas ? escapeHtml(f.areas.name) + ' · ' : ''}${new Date(f.fecha_factura + 'T00:00:00').toLocaleDateString('es-CO')}${f.numero_factura ? ' · N.º ' + escapeHtml(f.numero_factura) : ''}${f.orders ? ' · Pedido ' + escapeHtml(f.orders.codigo) : ''}</div>
       ${f.notas ? `<div class="kc-meta">${escapeHtml(f.notas)}</div>` : ''}
       <div class="kc-meta">${f.descargada_at ? `<span class="badge ok">Descargada</span> ${fmtFechaHora(f.descargada_at)}${f.descargada_por_nombre ? ' · ' + escapeHtml(f.descargada_por_nombre) : ''}` : '<span class="badge warn">Sin descargar</span>'}</div>
@@ -4433,6 +4507,7 @@ function facturasPintarLista(){
     const f = FACTURAS_LISTA.find(x => x.id === b.dataset.facVer);
     if(f) facVisorAbrir(f);
   }));
+  facCorreoPendBind(wrap);
   // Descarga la foto (o PDF) con un nombre que se entiende: factura_<proveedor>_<fecha>_<número>.
   wrap.querySelectorAll('[data-fac-bajar]').forEach(b => b.addEventListener('click', async () => {
     const f = FACTURAS_LISTA.find(x => x.id === b.dataset.facBajar);
