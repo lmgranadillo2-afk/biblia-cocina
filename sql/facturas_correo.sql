@@ -62,11 +62,11 @@ revoke insert, update, delete on public.facturas_proveedor_areas from anon, auth
 
 -- ¿Esta factura del correo está "por recibir" en esta área? (proveedor conocido: solo en sus áreas; nuevo: en todas)
 create or replace function public.fac_correo_para_area(p_loc uuid, p_nit text, p_area uuid)
-returns boolean language sql stable security definer set search_path = public as $
+returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.areas a where a.id = p_area and a.location_id = p_loc)
      and (not exists (select 1 from public.facturas_proveedor_areas r where r.location_id = p_loc and r.nit = p_nit)
           or exists (select 1 from public.facturas_proveedor_areas r where r.location_id = p_loc and r.nit = p_nit and r.area_id = p_area));
-$;
+$$;
 create index if not exists facturas_correo_loc_idx on public.facturas_correo(location_id, fecha desc);
 create index if not exists facturas_correo_area_idx on public.facturas_correo(area_id);
 create index if not exists facturas_correo_num_idx on public.facturas_correo(location_id, numero);
@@ -101,11 +101,11 @@ create or replace function public.fac_num_norm(t text)
 returns text language sql immutable as $$ select nullif(upper(regexp_replace(coalesce(t, ''), '[^0-9A-Za-z]', '', 'g')), ''); $$;
 
 create or replace function public.fac_aprender(p_loc uuid, p_nit text, p_area uuid)
-returns void language sql security definer set search_path = public as $
+returns void language sql security definer set search_path = public as $$
   insert into public.facturas_proveedor_areas (location_id, nit, area_id) select p_loc, p_nit, p_area
   where p_loc is not null and coalesce(p_nit, '') <> '' and p_area is not null
   on conflict (location_id, nit, area_id) do update set ultimo_at = now();
-$;
+$$;
 
 -- Une y pasa a la foto los datos oficiales del correo (proveedor, número, total y CUFE).
 create or replace function public.fac_unir(p_correo uuid, p_factura uuid)
@@ -189,7 +189,7 @@ create trigger fac_foto_al_guardar after insert or update of cufe, numero_factur
 
 -- 5) Recibir sin foto (botón "Recibir"): queda en el área desde la que trabaja la persona.
 create or replace function public.facturas_correo_recibir(p_correo uuid, p_area uuid)
-returns void language plpgsql security definer set search_path = public as $
+returns void language plpgsql security definer set search_path = public as $$
 declare c public.facturas_correo;
 begin
   select * into c from public.facturas_correo where id = p_correo;
@@ -204,11 +204,11 @@ begin
   where id = p_correo;
   perform public.fac_aprender(c.location_id, c.nit_emisor, p_area);
 end;
-$;
+$$;
 
 -- 6) Cambiar de área (la recibió el área equivocada): Facturas, super admin o admin de la sede. Mueve también la foto.
 create or replace function public.facturas_correo_cambiar_area(p_correo uuid, p_area uuid)
-returns void language plpgsql security definer set search_path = public as $
+returns void language plpgsql security definer set search_path = public as $$
 declare c public.facturas_correo;
 begin
   select * into c from public.facturas_correo where id = p_correo;
@@ -224,11 +224,11 @@ begin
                     and x.area_id = c.area_id and x.id <> c.id);
   perform public.fac_aprender(c.location_id, c.nit_emisor, p_area);
 end;
-$;
+$$;
 
 -- 7) Al tomar la foto: ¿ya llegó esta factura al correo? (por CUFE, o número de la sede, o mismos dígitos y total)
 create or replace function public.facturas_correo_buscar(p_loc uuid, p_cufe text, p_numero text, p_total numeric)
-returns setof public.facturas_correo language sql stable security definer set search_path = public as $
+returns setof public.facturas_correo language sql stable security definer set search_path = public as $$
   select fc.* from public.facturas_correo fc
   where fc.factura_id is null
     and (public.has_location_access(fc.location_id) or public.es_facturas() or public.is_super_admin())
@@ -238,7 +238,7 @@ returns setof public.facturas_correo language sql stable security definer set se
           and nullif(regexp_replace(coalesce(p_numero, ''), '\D', '', 'g'), '') = regexp_replace(coalesce(fc.numero, ''), '\D', '', 'g')))
   order by (fc.cufe = lower(p_cufe)) desc nulls last, fc.llego_at desc
   limit 1;
-$;
+$$;
 revoke execute on function public.facturas_correo_recibir(uuid, uuid) from public, anon;
 revoke execute on function public.facturas_correo_cambiar_area(uuid, uuid) from public, anon;
 revoke execute on function public.facturas_correo_buscar(uuid, text, text, numeric) from public, anon;
