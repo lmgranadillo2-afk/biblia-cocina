@@ -1139,6 +1139,8 @@ nav.tabs button{position:relative;}
 .acta-x:focus-visible{box-shadow:var(--focus-ring);}
 .acta-fact{display:flex; gap:18px;}
 @media (max-width:600px){ .acta-fila{grid-template-columns:1fr; gap:4px;} .acta-crono-fila{grid-template-columns:110px minmax(0, 1fr) 32px;} }
+.fac-foto-btns{display:flex; flex-direction:column; align-items:center; gap:6px;}
+.fac-foto-btns .btn-lg{width:100%;}
 /* Visor de facturas */
 .modal-box.fac-visor{max-width:min(960px, 96vw); width:100%; padding:var(--space-4) var(--space-5) var(--space-5);}
 .fac-visor-cab{display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:var(--space-3);}
@@ -2253,34 +2255,36 @@ nav.tabs button{position:relative;}
 
     <div id="view-facturas" class="view" style="padding:18px 20px 60px; overflow-y:auto;">
       <div class="admin-header"><h2>Facturas</h2></div>
-      <div class="empty-note" style="margin-bottom:14px;">Con tomar la foto alcanza. Si querés, agregá proveedor, monto o número en "Más detalles".</div>
+      <div class="empty-note" style="margin-bottom:14px;">Toma la foto: la app lee proveedor, número, fecha, total y CUFE. Revisa y guarda.</div>
 
       <div class="field" style="max-width:560px;">
-        <label class="field-label">Nueva factura</label>
         <div id="facContextoFijo" class="empty-note" style="display:none; margin-bottom:8px;"></div>
+        <div class="fac-foto-btns">
+          <label class="btn btn-accent btn-block btn-lg" for="facFoto">Tomar foto de la factura</label>
+          <label class="btn btn-ghost btn-small" for="facArchivo">o subir foto / PDF</label>
+        </div>
+        <input type="file" id="facFoto" accept="image/*" capture="environment" hidden>
+        <input type="file" id="facArchivo" accept="image/*,application/pdf" hidden>
+        <div id="facFotoPrevia" style="display:none; margin-top:8px;"><img alt="Foto de la factura" style="max-width:160px; border-radius:8px; display:block;"></div>
+        <div id="facFotoIA" class="empty-note" style="display:none; margin-top:6px;" aria-live="polite"></div>
+        <div id="facQrInfo" class="empty-note" style="display:none; margin-top:6px;" aria-live="polite"></div>
+
+        <label class="field-label" style="margin-top:14px;">Datos de la factura</label>
         <select id="facPunto"><option value="">Elegí el punto...</option></select>
         <select id="facArea" style="margin-top:8px;" disabled><option value="">Elegí primero el punto...</option></select>
         <datalist id="facProveedoresLst"></datalist>
-        <input type="date" id="facFecha" style="margin-top:8px;">
-
-        <div style="margin-top:12px;">
-          <label class="field-label">Foto de la factura</label>
-          <input type="file" id="facFoto" accept="image/*,application/pdf" capture="environment">
-          <div id="facFotoPrevia" style="display:none; margin-top:8px;"><img alt="" style="max-width:160px; border-radius:8px; display:block;"></div>
-          <div id="facFotoIA" class="empty-note" style="display:none; margin-top:6px;"></div>
-          <div id="facQrInfo" class="empty-note" style="display:none; margin-top:6px;"></div>
+        <input type="text" id="facProveedor" list="facProveedoresLst" placeholder="Proveedor" aria-label="Proveedor" style="margin-top:8px;">
+        <div style="display:flex; gap:8px; margin-top:8px;">
+          <input type="text" id="facNumero" placeholder="N.º de factura" aria-label="Número de factura" style="flex:1;">
+          <input type="date" id="facFecha" aria-label="Fecha de la factura" style="flex:1;">
         </div>
+        <input type="number" id="facMonto" placeholder="Total" aria-label="Total de la factura" step="1" min="0" style="margin-top:8px;">
+        <input type="text" id="facCufe" placeholder="CUFE (se llena solo)" aria-label="CUFE de la factura electrónica" autocomplete="off" spellcheck="false" style="margin-top:8px; font-family:'IBM Plex Mono',monospace; font-size:12px;">
 
         <details class="pren-sec" id="facDetalles" style="margin-top:12px;">
-          <summary>Más detalles (opcional)</summary>
+          <summary>Pedido y notas (opcional)</summary>
           <div class="pren-cuerpo">
-            <input type="text" id="facProveedor" list="facProveedoresLst" placeholder="Proveedor" style="margin-top:8px;">
-            <div style="display:flex; gap:8px; margin-top:8px;">
-              <input type="text" id="facNumero" placeholder="N.º de factura" style="flex:1;">
-              <input type="number" id="facMonto" placeholder="Monto" step="1" min="0" style="flex:1;">
-            </div>
-            <input type="text" id="facCufe" placeholder="CUFE (se llena solo con el código QR de la factura)" aria-label="CUFE de la factura electrónica" autocomplete="off" spellcheck="false" style="margin-top:8px; font-family:'IBM Plex Mono',monospace; font-size:12px;">
-            <div style="margin-top:12px;">
+            <div style="margin-top:8px;">
               <label class="field-label">Asociar a un pedido</label>
               <input type="text" id="facPedidoBuscar" placeholder="Elegí primero punto y área, luego buscá por código o proveedor...">
               <div id="facPedidoResultados"></div>
@@ -3576,6 +3580,19 @@ function facturasCargarPuntos(){
   selCrear.innerHTML = '<option value="">Elegí el punto...</option>' + opciones;
   selFiltro.innerHTML = '<option value="">Todos los puntos</option>' + opciones;
   selCrear.dataset.cargado = '1';
+  // Recuerda el último punto y área elegidos (quien sube facturas casi siempre repite).
+  try {
+    const g = JSON.parse(localStorage.getItem('fac_ultimo') || 'null');
+    if(g && g.punto && selCrear.querySelector(`option[value="${g.punto}"]`)){
+      selCrear.value = g.punto;
+      selCrear.dispatchEvent(new Event('change'));
+      const esperar = setInterval(() => {
+        const a = document.getElementById('facArea');
+        if(!a.disabled){ clearInterval(esperar); if(g.area && a.querySelector(`option[value="${g.area}"]`)) a.value = g.area; }
+      }, 100);
+      setTimeout(() => clearInterval(esperar), 5000);
+    }
+  } catch(e){}
 }
 
 async function facturasAreasDe(locId){
@@ -3617,18 +3634,19 @@ document.getElementById('facPunto').addEventListener('change', async e => {
 });
 
 document.getElementById('facArea').addEventListener('change', () => {
+  try { localStorage.setItem('fac_ultimo', JSON.stringify({ punto: document.getElementById('facPunto').value, area: document.getElementById('facArea').value })); } catch(e){}
   facturasLimpiarPedido();
   document.getElementById('facPedidoBuscar').value = '';
   document.getElementById('facPedidoResultados').innerHTML = '';
 });
 
-document.getElementById('facFoto').addEventListener('change', e => {
+['facFoto', 'facArchivo'].forEach(id => document.getElementById(id).addEventListener('change', e => {
   const f = e.target.files && e.target.files[0];
   e.target.value = '';
   if(f) facturasPonerFoto(f);
-});
+}));
 function facturasPonerFoto(f){
-  FAC_FOTO = f;
+  FAC_FOTO = f; FAC_FOTO_ORIG = f; FAC_QR_PASO = { rapido: 'buscando', caja: false };
   FAC_FOTO_SEQ++;
   const prev = document.getElementById('facFotoPrevia'), img = prev.querySelector('img');
   prev.style.display = 'block';
@@ -3646,7 +3664,7 @@ function facturasPonerFoto(f){
 /* ---------- QR de la factura electrónica (DIAN): CUFE, número, fecha y total ---------- */
 // El QR trae líneas tipo "NumFac: ...", "FecFac: ...", "ValTolFac: ...", "CUFE: ..." y/o el enlace
 // https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=<CUFE>. El CUFE (o CUDE) son 96 caracteres hex.
-let FAC_QR = {}, FAC_IA = null, FAC_GIRO = { grados: 0, fuente: null }, FAC_QR_DIAG = {};
+let FAC_QR = {}, FAC_IA = null, FAC_GIRO = { grados: 0, fuente: null }, FAC_QR_DIAG = {}, FAC_FOTO_ORIG = null, FAC_QR_PASO = {};
 const DIAN_URL = cufe => 'https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=' + encodeURIComponent(cufe);
 function facQrTexto(t){
   t = String(t || '');
@@ -3730,17 +3748,7 @@ async function facQrDeFoto(file){
     const Z = await cargarZxing();
     const r = facZxingResultado(await Z.readBarcodes(file, ZXING_OPC));
     if(r){ Object.assign(r, { lector: 'zxing', px }); if(bueno(r)) return r; if(!respaldo) respaldo = r; }
-    // QR pequeño en la foto: ZXing por partes de abajo hacia arriba, a resolución completa.
-    const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
-    const W = bmp.width, H = bmp.height;
-    for(const fy of [0.5, 0.25, 0]) for(const fx of [0, 0.5, 0.25]){
-      await new Promise(res => setTimeout(res, 0));
-      const sw = W * 0.5, sh = H * 0.5, k = Math.min(1, 2000 / Math.max(sw, sh));
-      cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
-      ctx.drawImage(bmp, fx * W, fy * H, sw, sh, 0, 0, cv.width, cv.height);
-      const t = facZxingResultado(await Z.readBarcodes(ctx.getImageData(0, 0, cv.width, cv.height), ZXING_OPC));
-      if(t){ Object.assign(t, { lector: 'zxing', px }); if(bueno(t)) return t; if(!respaldo) respaldo = t; }
-    }
+    // Si el QR quedó pequeño en la foto, lo busca después en la zona que marca la IA (facQrEnCaja).
     return respaldo || { texto: '', giro: 0, lector: 'zxing', px };
   } catch(e){
     console.warn('ZXing no disponible, se usa jsQR:', e);
@@ -3766,6 +3774,52 @@ async function facQrDeFoto(file){
     if(r && r.texto && !respaldo) respaldo = r;
   }
   return respaldo || { texto: '', giro: 0, lector: 'jsqr', px };
+}
+
+// La IA dice dónde está el QR (caja en fracciones de la foto). Se recorta esa zona de la foto ORIGINAL, con margen,
+// se amplía (QR pequeño → módulos más grandes) y se lee con ZXing, normal y con más contraste.
+async function facQrEnCaja(file, caja){
+  const bmp = await createImageBitmap(file);
+  const W = bmp.width, H = bmp.height, m = 0.35;
+  const x = Math.max(0, (caja.x - caja.w * m) * W), y = Math.max(0, (caja.y - caja.h * m) * H);
+  const w = Math.min(W - x, caja.w * (1 + 2 * m) * W), h = Math.min(H - y, caja.h * (1 + 2 * m) * H);
+  if(w < 20 || h < 20) return null;
+  const Z = await cargarZxing();
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+  for(const lado of [1400, 2200, 900]){
+    const k = lado / Math.max(w, h);
+    cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, x, y, w, h, 0, 0, cv.width, cv.height);
+    for(const contraste of [false, true]){
+      let img = ctx.getImageData(0, 0, cv.width, cv.height);
+      if(contraste) img = facContraste(img);
+      const r = facZxingResultado(await Z.readBarcodes(img, ZXING_OPC));
+      if(r && facQrTexto(r.texto).cufe) return Object.assign(r, { lector: 'zxing-caja', px: W + '×' + H });
+      await new Promise(res => setTimeout(res, 0));
+    }
+  }
+  return null;
+}
+// Segundo intento del QR: cuando ya falló la pasada rápida Y la IA ya dijo dónde está. Si tampoco, queda el CUFE de la IA.
+async function facQrSegundoIntento(miSeq){
+  if(miSeq !== FAC_FOTO_SEQ || FAC_QR.cufe || FAC_QR_PASO.rapido !== 'fallo' || !FAC_IA || FAC_QR_PASO.caja) return;
+  FAC_QR_PASO.caja = true;
+  const info = document.getElementById('facQrInfo');
+  if(FAC_IA.qr){
+    info.style.display = 'block'; info.textContent = 'Leyendo el código QR de cerca...';
+    let r = null; try { r = await facQrEnCaja(FAC_FOTO_ORIG, FAC_IA.qr); } catch(e){ console.warn('QR caja:', e); }
+    if(miSeq !== FAC_FOTO_SEQ) return;
+    if(r){ FAC_QR_DIAG.lector = r.lector; facPonerGiro((360 - r.giro) % 360, 'qr'); facAplicarQr(r.texto, r.lector); return; }
+  }
+  facQrSinLeer();
+}
+function facQrSinLeer(){
+  const info = document.getElementById('facQrInfo'), cufe = document.getElementById('facCufe').value.trim();
+  info.style.display = 'block';
+  info.innerHTML = cufe && FAC_IA && FAC_IA.cufe === cufe
+    ? 'CUFE leído del texto de la factura (sin QR). Puedes guardar. <button type="button" class="btn btn-ghost btn-small" data-fac-escanear>Confirmar con el QR</button>'
+    : 'No se encontró el QR de la DIAN (no es obligatorio). Puedes guardar. <button type="button" class="btn btn-ghost btn-small" data-fac-escanear>Escanear QR</button>';
 }
 
 /* ---------- Escanear el QR con la cámara en vivo (como una app de QR) ---------- */
@@ -3824,13 +3878,12 @@ function facAplicarQr(texto, lector){
   const info = document.getElementById('facQrInfo');
   const r = facQrTexto(texto);
   info.style.display = 'block';
-  if(!r.cufe){ info.innerHTML = 'No se pudo leer el código QR de la DIAN en la foto. <button type="button" class="btn btn-secondary btn-small" data-fac-escanear>Escanear el QR con la cámara</button> o escribe el CUFE en "Más detalles".'; return false; }
+  if(!r.cufe){ info.style.display = 'none'; return false; }
   FAC_QR = Object.assign(r, { lector });
   document.getElementById('facCufe').value = r.cufe;
   const set = (id, v) => { const el = document.getElementById(id); if(v != null && v !== '' && !el.value.trim()){ el.value = v; return true; } return false; };
   set('facNumero', r.numero); set('facMonto', r.total);
   if(r.fecha) document.getElementById('facFecha').value = r.fecha;
-  const det = document.getElementById('facDetalles'); if(det) det.open = true;
   info.innerHTML = (FAC_GIRO.grados ? 'Foto enderezada. ' : '') + 'Código QR de la DIAN leído: CUFE guardado' + (r.numero ? ', factura ' + escapeHtml(r.numero) : '') + (r.total ? ', total ' + escapeHtml(fmtMoney(r.total)) : '') + '.';
   return true;
 }
@@ -3867,8 +3920,10 @@ async function facturasLeerQr(file, miSeq){
   try { q = await facQrDeFoto(file); } catch(e){ console.warn('QR:', e); }
   if(miSeq !== FAC_FOTO_SEQ) return;
   FAC_QR_DIAG = { lector: q.lector || null, px: q.px || null };
-  if(q.texto && facQrTexto(q.texto).cufe) facPonerGiro((360 - q.giro) % 360, 'qr');
-  facAplicarQr(q.texto, q.lector);
+  if(q.texto && facQrTexto(q.texto).cufe){ FAC_QR_PASO.rapido = 'ok'; facPonerGiro((360 - q.giro) % 360, 'qr'); facAplicarQr(q.texto, q.lector); return; }
+  FAC_QR_PASO.rapido = 'fallo';
+  if(FAC_IA) facQrSegundoIntento(miSeq);
+  else { info.style.display = 'block'; info.textContent = 'Buscando el código QR...'; }
 }
 
 function blobToBase64(blob){
@@ -3948,9 +4003,10 @@ async function facturasLeerConIA(file, miSeq){
     const base64 = await blobToBase64(file);
     const { data, error } = await supa.functions.invoke('facturas-leer-ia', { body: { image_base64: base64, media_type: 'image/jpeg' } });
     if(miSeq !== FAC_FOTO_SEQ) return;
-    if(error || !data || data.error || !data.data){ aviso.textContent = 'No se pudo leer sola, completá a mano si hace falta.'; return; }
+    if(error || !data || data.error || !data.data){ aviso.textContent = 'No se pudo leer sola, completá a mano si hace falta.'; FAC_IA = {}; facQrSegundoIntento(miSeq); return; }
     const d = data.data;
     FAC_IA = d;
+    facQrSegundoIntento(miSeq);
     if([90, 180, 270].includes(d.rotacion)) facPonerGiro(d.rotacion, 'ia');
     if(d.cufe && !document.getElementById('facCufe').value.trim()) document.getElementById('facCufe').value = d.cufe;
     // Revisión: ¿es una factura y se lee completa? Si no, pide otra foto (se puede guardar igual confirmando).
@@ -3968,14 +4024,12 @@ async function facturasLeerConIA(file, miSeq){
     if(d.monto != null && !montoEl.value.trim()){ montoEl.value = d.monto; completo.push('monto'); }
     if(d.fecha_factura && !FAC_QR.fecha) document.getElementById('facFecha').value = d.fecha_factura; // el QR de la DIAN manda
     if(completo.length){
-      const det = document.getElementById('facDetalles');
-      if(det) det.open = true;
       aviso.textContent = (d.es_factura ? 'Factura revisada por IA. ' : '') + 'Completado con IA: ' + completo.join(', ') + '. Revisá que esté bien.';
     } else {
       aviso.textContent = 'La IA no encontró datos claros en la foto, completá a mano si hace falta.';
     }
   } catch(e){
-    if(miSeq === FAC_FOTO_SEQ) aviso.textContent = 'No se pudo leer sola, completá a mano si hace falta.';
+    if(miSeq === FAC_FOTO_SEQ){ aviso.textContent = 'No se pudo leer sola, completá a mano si hace falta.'; FAC_IA = FAC_IA || {}; facQrSegundoIntento(miSeq); }
   }
 }
 
@@ -4037,7 +4091,7 @@ document.getElementById('facGuardar').addEventListener('click', async () => {
   const verificacion = {
     ia: ia ? (ia.es_factura === false ? 'no_es_factura' : ia.legible === false ? 'ilegible' : ia.es_factura ? 'ok' : 'sin_dato') : null,
     ia_motivo: ia && ia.motivo || null,
-    qr: !!FAC_QR.cufe, qr_lector: FAC_QR.lector || FAC_QR_DIAG.lector || null, foto_px: FAC_QR_DIAG.px || null,
+    qr: !!FAC_QR.cufe, cufe_fuente: !cufe ? null : FAC_QR.cufe === cufe ? 'qr' : (ia && ia.cufe === cufe) ? 'ia' : 'manual', qr_lector: FAC_QR.lector || FAC_QR_DIAG.lector || null, foto_px: FAC_QR_DIAG.px || null,
     proveedor_pedido: provPedido,
     productos: ia && Array.isArray(ia.productos) ? ia.productos : []
   };
