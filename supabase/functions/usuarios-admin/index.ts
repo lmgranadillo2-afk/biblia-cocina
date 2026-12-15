@@ -1,6 +1,7 @@
 // Supabase Edge Function "usuarios-admin": crear usuarios y cambiar contraseñas desde Admin → Usuarios.
 //
-// La usan el super admin (chef ejecutivo) y los directores operativos (rol admin) para la gente de SUS sedes.
+// La usan el super admin (chef ejecutivo), los directores operativos (rol admin) para la gente de SUS sedes y el
+// director general de barras para la gente de las Barras (sql/usuarios_barras.sql).
 // Las reglas de quién puede qué están en la base (sql/usuarios_cargos.sql): la función llama a usuario_guardar y
 // usuarios_puede_gestionar con la sesión de quien la usa, así un director no puede salirse de su sede.
 // Acciones:
@@ -31,8 +32,9 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: quien } = await admin.auth.getUser(jwt);
     if (!quien?.user) return json({ error: "Inicia sesión en la app primero" }, 401);
-    const { data: yo } = await admin.from("profiles").select("is_super_admin, role").eq("id", quien.user.id).maybeSingle();
-    const esSuper = !!yo?.is_super_admin, esDirector = !esSuper && yo?.role === "admin";
+    const { data: yo } = await admin.from("profiles").select("is_super_admin, role, cargo, activo").eq("id", quien.user.id).maybeSingle();
+    const esSuper = !!yo?.is_super_admin;
+    const esDirector = !esSuper && yo?.activo !== false && (yo?.role === "admin" || yo?.cargo === "barras");
     if (!esSuper && !esDirector) return json({ error: "Solo el chef ejecutivo y los directores pueden administrar usuarios" }, 403);
     // Cliente con la sesión de quien llama: las reglas de la base se aplican a su nombre.
     const comoYo = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${jwt}` } } });
@@ -75,15 +77,11 @@ Deno.serve(async (req) => {
     if (cedula && !/^[0-9]{5,12}$/.test(cedula)) return json({ error: "La cédula debe tener de 5 a 12 números" }, 400);
     if (!cedula && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) return json({ error: "Ese correo no es válido" }, 400);
     if (esDirector) {
-      // Antes de crear la cuenta: un director solo crea líderes y auxiliares con áreas de sus sedes.
-      if (!["lider", "auxiliar"].includes(cargo)) return json({ error: "Un director solo puede crear líderes y auxiliares" }, 403);
-      const { data: mias } = await comoYo.rpc("usuarios_mis_sedes");
-      const misSedes = new Set((Array.isArray(mias) ? mias : []).map((x) => String(x)));
-      const { data: ars } = areas.length ? await admin.from("areas").select("id, location_id").in("id", areas) : { data: [] };
-      const lista = (ars ?? []) as { location_id: string }[];
-      if (!areas.length || lista.length !== areas.length || lista.some((a) => !misSedes.has(String(a.location_id)))) {
-        return json({ error: "Solo puedes dar áreas de tu sede" }, 403);
-      }
+      // Antes de crear la cuenta: un director (o el de barras) solo crea líderes y auxiliares con áreas que maneja.
+      if (!["lider", "auxiliar"].includes(cargo)) return json({ error: "Solo puedes crear líderes y auxiliares" }, 403);
+      const { data: mias } = await comoYo.rpc("usuarios_mis_areas");
+      const misAreas = new Set((Array.isArray(mias) ? mias : []).map((x) => String(typeof x === "object" && x ? Object.values(x)[0] : x)));
+      if (!areas.length || areas.some((a) => !misAreas.has(a))) return json({ error: "Solo puedes dar áreas que manejas" }, 403);
     }
     const email = cedula ? `${cedula}@${DOMINIO_CEDULA}` : correo;
 

@@ -3523,6 +3523,7 @@ async function superAdminEnterLocation(locId){
 
 function esRrhh(){ return !!(profile && profile.es_rrhh && !profile.is_super_admin); }
 // Los extras Facturas e Informes suman a un cargo de operación (líder, barras…); solo sin cargo de operación son un perfil aparte.
+function esGestorBarras(){ return !!(profile && profile.cargo === 'barras' && profile.role !== 'admin' && !profile.is_super_admin); }
 function conCargoOperativo(){ return !!(profile && ['director', 'lider', 'auxiliar', 'barras', 'chef'].includes(profile.cargo)); }
 function esFacturas(){ return !!(profile && profile.es_facturas && !profile.is_super_admin && !conCargoOperativo()); }
 // Mercadeo: rol global (sql/mercadeo_presupuesto.sql). Solo ve la pestaña Mercadeo, sin accesos por punto.
@@ -5094,7 +5095,11 @@ function enterArea(loc, area){
   const roleBadge = document.getElementById('whoRole');
   roleBadge.textContent = (typeof CARGO_POR !== 'undefined' && CARGO_POR[profile.cargo]) ? CARGO_POR[profile.cargo].n : esRrhh() ? 'Recursos humanos' : esFacturas() ? 'Facturas' : esMercadeo() ? 'Mercadeo' : esInformes() ? 'Informes' : profile.role === 'admin' ? 'Admin' : 'Cocina';
   roleBadge.className = 'role-badge ' + profile.role;
-  document.getElementById('tab-admin').style.display = profile.role === 'admin' ? '' : 'none';
+  document.getElementById('tab-admin').style.display = (profile.role === 'admin' || esGestorBarras()) ? '' : 'none';
+  // El director general de barras entra a Admin solo para Usuarios (la gente de las Barras, sql/usuarios_barras.sql).
+  document.querySelector('#tab-admin .tab-label').textContent = esGestorBarras() ? 'Usuarios' : 'Admin';
+  document.querySelectorAll('#adminGrupos [data-agrupo]').forEach(b => { b.style.display = esGestorBarras() && b.dataset.agrupo !== 'equipo' ? 'none' : ''; });
+  ['areas', 'puntos'].forEach(n => { if(esGestorBarras()) document.getElementById('adminsub-' + n).style.display = 'none'; });
   document.getElementById('tab-calculadora').style.display = (profile.role === 'admin' || profile.is_super_admin) ? '' : 'none';
   document.getElementById('tab-mercadeo').style.display = puedeMercadeo() ? '' : 'none';
   document.getElementById('tab-informes').style.display = puedeInformes() ? '' : 'none';
@@ -5105,7 +5110,8 @@ function enterArea(loc, area){
   document.getElementById('tab-inicio').style.display = (esRrhh() || esInformes() || esMercadeo() || esFacturas()) ? 'none' : '';
   INI.datos = null;
   document.getElementById('tab-rrhh').style.display = (esRrhh() || profile.role === 'admin' || profile.is_super_admin) ? '' : 'none';
-  document.getElementById('adminsub-usuarios').style.display = (profile.is_super_admin || profile.role === 'admin') ? 'inline-block' : 'none';
+  document.getElementById('adminsub-usuarios').style.display = (profile.is_super_admin || profile.role === 'admin' || esGestorBarras()) ? 'inline-block' : 'none';
+  if(!esGestorBarras() && (profile.is_super_admin || profile.role === 'admin')) document.getElementById('adminsub-areas').style.display = '';
   document.getElementById('adminsub-puntos').style.display = profile.is_super_admin ? 'inline-block' : 'none';
   if(esRrhh()){
     // Recursos humanos: solo Horarios (pre-nómina, quincenas, novedades) en cualquier punto y área.
@@ -5916,7 +5922,8 @@ function switchTab(name){
   });
   markNavMore();
   vivoBarra(null); setTimeout(vivoTrack, 0);
-  if(name==='admin'){ loadAdminHistory(); if(adminGrupo === 'inicio') adminPintarInicio(); adminActualizarConteos(); }
+  if(name==='admin' && esGestorBarras()){ switchAdminSub('usuarios'); }
+  else if(name==='admin'){ loadAdminHistory(); if(adminGrupo === 'inicio') adminPintarInicio(); adminActualizarConteos(); }
   if(name==='calculadora') abrirCalculadoraPrecios();
   if(name==='mercadeo') merAbrir();
   if(name==='informes') infsAbrir();
