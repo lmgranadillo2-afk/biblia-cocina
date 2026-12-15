@@ -8,6 +8,7 @@
 //     Si viene cédula, la cuenta entra con "<cédula>@biblia-cocina.vercel.app" (correo interno: la persona solo
 //     escribe su cédula en la pantalla de entrada). Queda confirmada; no se manda ningún correo.
 //   { accion: "password", user_id, password }
+//   { accion: "desactivar" | "reactivar", user_id }  (reglas en usuario_desactivar, sql/usuarios_desactivar.sql)
 //
 // Despliegue: Supabase → Edge Functions → usuarios-admin → Code → pegar este código → Deploy.
 // "Verify JWT" puede quedar ENCENDIDO. No necesita secretos nuevos.
@@ -37,6 +38,16 @@ Deno.serve(async (req) => {
     const comoYo = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${jwt}` } } });
 
     const b = await req.json().catch(() => ({}));
+    if (b.accion === "desactivar" || b.accion === "reactivar") {
+      if (!b.user_id) return json({ error: "Falta la persona" }, 400);
+      const activo = b.accion === "reactivar";
+      // Primero las reglas en la base, a nombre de quien llama; luego se bloquea o desbloquea la cuenta.
+      const { error: e0 } = await comoYo.rpc("usuario_desactivar", { p_user: String(b.user_id), p_activo: activo });
+      if (e0) return json({ error: e0.message }, 403);
+      const { error } = await admin.auth.admin.updateUserById(String(b.user_id), { ban_duration: activo ? "none" : "876000h" });
+      if (error) return json({ error: "Quedó " + (activo ? "activo" : "sin accesos") + ", pero no se pudo " + (activo ? "desbloquear" : "bloquear") + " la cuenta: " + error.message }, 400);
+      return json({ ok: true });
+    }
     const password = String(b.password ?? "");
     if (password.length < 8) return json({ error: "La contraseña debe tener al menos 8 caracteres" }, 400);
 

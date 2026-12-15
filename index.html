@@ -613,7 +613,11 @@ main .ev-table tr.ev-total td{background:var(--surface-2); font-weight:700; padd
 .usr-ar.on{background:var(--ok-bg); border-color:var(--ok);}
 .usr-op input, .usr-ar input{width:20px; height:20px; accent-color:var(--accent-strong); flex:none;}
 .usr-pie{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; border-top:1px solid var(--border); margin-top:14px; padding-top:12px;}
-.usr-copiar{display:flex; gap:8px; align-items:center;} .usr-copiar select{width:auto; min-width:170px;}
+.usr-copiar{display:flex; gap:8px; align-items:center;}
+.usr-estado{display:flex; width:100%; gap:4px; padding:4px; background:var(--surface-2); border-radius:var(--radius-md);}
+.usr-estado button{flex:1; border:0; background:transparent; border-radius:8px; min-height:36px; font:600 13px 'Inter',sans-serif; color:var(--text-muted); cursor:pointer;}
+.usr-estado button.on{background:var(--surface); color:var(--text); box-shadow:var(--shadow-1);}
+.usr-desactivar{color:var(--danger); border-color:color-mix(in srgb, var(--danger) 40%, transparent);} .usr-copiar select{width:auto; min-width:170px;}
 .user-row{
   display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
   padding:14px 16px; margin-bottom:8px; border-radius:10px; border:1px solid var(--border); background:var(--surface);
@@ -14856,7 +14860,7 @@ const CARGOS = [
 ];
 const CARGO_POR = Object.fromEntries(CARGOS.map(c => [c.k, c]));
 const USR_EXTRAS = [['facturas', 'Facturas', 'Ve y sube facturas de todas las sedes'], ['informes', 'Informes', 'Solo lectura: descarga informes'], ['shows', 'Shows', 'Programación de shows']];
-const USR = { lista: [], sedes: [], sel: null, edit: null, orig: '', q: '', filtro: '', acceso: 'cedula', pass: '' };
+const USR = { lista: [], sedes: [], sel: null, edit: null, orig: '', q: '', filtro: '', estado: 'activos', acceso: 'cedula', pass: '' };
 const usrSuper = () => !!(profile && profile.is_super_admin);
 const usrSedesOp = () => USR.sedes.filter(s => !['admin', 'eventos'].includes(s.slug));
 const usrArea = id => { for(const s of USR.sedes){ const a = s.areas.find(x => x.id === id); if(a) return { ...a, sede: s }; } return null; };
@@ -14869,7 +14873,7 @@ function usrDonde(u){
 }
 function usrDeFila(r){
   const op = new Set(usrSedesOp().map(s => s.id));
-  return { id: r.id, name: r.name || '', email: r.email || '', cargo: r.cargo || '', puede: r.puede,
+  return { id: r.id, name: r.name || '', email: r.email || '', cargo: r.cargo || '', puede: r.puede, activo: r.activo !== false, desactivado: r.activo === false ? { at: r.desactivado_at, por: r.desactivado_por } : null,
     sedes: (r.sedes || []).filter(id => op.has(id)), areas: (r.areas || []).filter(id => { const a = usrArea(id); return a && op.has(a.sede.id); }),
     extras: [r.es_facturas && 'facturas', r.es_informes && 'informes', r.es_shows && 'shows'].filter(Boolean) };
 }
@@ -14896,15 +14900,19 @@ async function loadUsers(){
 }
 function usrPintarLista(){
   const filtros = [['', 'Todos'], ['sin', 'Sin cargo'], ['op', 'Operación'], ...(usrSuper() ? [['of', 'Oficina']] : []), ...usrSedesOp().map(s => [s.id, s.name])];
-  document.getElementById('usrFiltros').innerHTML = filtros.map(([k, n]) => `<button type="button" class="chip ${USR.filtro === k ? 'on' : ''}" data-usr-f="${escapeHtml(k)}">${escapeHtml(n)}</button>`).join('');
+  const cuenta = k => USR.lista.filter(u => k === 'activos' ? u.activo : k === 'inactivos' ? !u.activo : true).length;
+  const estados = usrSuper() ? [['activos', 'Activos'], ['inactivos', 'No activos'], ['todos', 'Todos']] : [];
+  document.getElementById('usrFiltros').innerHTML = (estados.length ? `<div class="usr-estado" role="group" aria-label="Estado">${estados.map(([k, n]) => `<button type="button" class="${USR.estado === k ? 'on' : ''}" data-usr-estado="${k}">${n} (${cuenta(k)})</button>`).join('')}</div>` : '')
+    + filtros.map(([k, n]) => `<button type="button" class="chip ${USR.filtro === k ? 'on' : ''}" data-usr-f="${escapeHtml(k)}">${escapeHtml(n)}</button>`).join('');
   const q = USR.q.trim().toLowerCase();
   const sedeDe = u => { const c = CARGO_POR[u.cargo]; return c && c.donde === 'sedes' ? u.sedes : u.areas.map(id => (usrArea(id) || { sede: {} }).sede.id); };
   const lista = USR.lista.filter(u => (!q || (u.name + ' ' + accesoTexto(u.email)).toLowerCase().includes(q))
+    && (USR.estado === 'todos' || (USR.estado === 'inactivos' ? !u.activo : u.activo))
     && (!USR.filtro || (USR.filtro === 'sin' ? !u.cargo : USR.filtro === 'op' || USR.filtro === 'of' ? (CARGO_POR[u.cargo] || {}).g === USR.filtro : sedeDe(u).includes(USR.filtro))));
   const ini = n => (n || '?').trim().split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
   document.getElementById('usrFilas').innerHTML = lista.map(u => `<button type="button" class="usr-fila ${u.id === USR.sel ? 'on' : ''}" data-usr="${u.id}">
       <span class="usr-av">${escapeHtml(ini(u.name))}</span>
-      <span><b>${escapeHtml(u.name || '(sin nombre)')}</b><small>${escapeHtml(CARGO_POR[u.cargo] ? CARGO_POR[u.cargo].n : 'Sin cargo')} · ${escapeHtml(usrDonde(u))}</small>
+      <span><b>${escapeHtml(u.name || '(sin nombre)')}</b><small>${u.activo ? escapeHtml(CARGO_POR[u.cargo] ? CARGO_POR[u.cargo].n : 'Sin cargo') + ' · ' + escapeHtml(usrDonde(u)) : 'Desactivado' + (u.desactivado.at ? ' el ' + escapeHtml(new Date(u.desactivado.at).toLocaleDateString('es-CO')) : '') + (u.desactivado.por ? ' por ' + escapeHtml(u.desactivado.por) : '')}</small>
       ${u.extras.map(x => `<span class="badge info">${escapeHtml(USR_EXTRAS.find(e => e[0] === x)[1])}</span>`).join(' ')}</span></button>`).join('')
     || '<div class="empty-note" style="padding:12px;">Nadie coincide.</div>';
 }
@@ -14917,6 +14925,13 @@ function usrPintarFicha(){
   const box = document.getElementById('usrFicha'), u = USR.edit;
   if(!u){ box.innerHTML = '<div class="empty-note">Elige una persona de la lista, o crea una nueva.</div>'; return; }
   const nuevo = !u.id, sup = usrSuper(), c = CARGO_POR[u.cargo];
+  if(!nuevo && !u.activo){
+    box.innerHTML = `<div class="usr-fh"><h3>${escapeHtml(u.name || '(sin nombre)')}</h3><div class="field-help">${escapeHtml(accesoTexto(u.email))}</div></div>
+      <div class="usr-sec"><span class="badge danger">Desactivado</span> ${u.desactivado.at ? 'el ' + escapeHtml(fmtFechaHora(u.desactivado.at)) : ''}${u.desactivado.por ? ' por ' + escapeHtml(u.desactivado.por) : ''}.
+      <p class="field-help" style="margin-top:8px;">No puede entrar a la app y no tiene accesos. Lo que registró sigue con su nombre.</p>
+      ${sup ? '<button type="button" class="btn btn-accent" data-usr-reactivar style="margin-top:8px;">Reactivar</button><p class="field-help">Después de reactivarlo, elige su cargo y su área y guarda.</p>' : ''}</div>`;
+    return;
+  }
   const permitidos = sup ? CARGOS : CARGOS.filter(x => x.k === 'lider' || x.k === 'auxiliar');
   const grupo = (g, t) => { const xs = permitidos.filter(x => x.g === g); return xs.length ? `<p class="usr-gtit">${t}</p><div class="usr-seg" role="radiogroup" aria-label="${t}">${xs.map(x => `<button type="button" role="radio" aria-checked="${u.cargo === x.k}" class="${u.cargo === x.k ? 'on' : ''}" data-usr-cargo="${x.k}"><b>${x.n}</b><span>${x.d}</span></button>`).join('')}</div>` : ''; };
   let donde = '<div class="empty-note">Elige primero el cargo.</div>';
@@ -14935,11 +14950,23 @@ function usrPintarFicha(){
     ${sup ? `<div class="usr-sec"><h4>Permisos adicionales</h4><p class="field-help">Opcionales, para quien además necesite esto.</p><div class="usr-opciones">${USR_EXTRAS.map(([k, n, d]) => `<label class="usr-op ${u.extras.includes(k) ? 'on' : ''}"><input type="checkbox" data-usr-extra="${k}" ${u.extras.includes(k) ? 'checked' : ''}><span><b>${n}</b><span>${d}</span></span></label>`).join('')}</div></div>` : ''}
     <div class="usr-sec"><h4>Contraseña</h4><input type="text" id="usrPass" autocomplete="new-password" placeholder="${nuevo ? 'Mínimo 8 caracteres; se la das a la persona' : 'Nueva contraseña (opcional)'}" style="max-width:420px;" value="${escapeHtml(USR.pass)}"></div>
     <div class="usr-pie">
+      ${!nuevo && u.id !== (session && session.user.id) ? '<button type="button" class="btn btn-ghost usr-desactivar" data-usr-desactivar>Desactivar</button>' : ''}
       <label class="field-help usr-copiar">Copiar de <select id="usrCopiar"><option value="">Elige a alguien…</option>${USR.lista.filter(x => x.id !== u.id && x.cargo && permitidos.some(p => p.k === x.cargo)).map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('')}</select></label>
       <span style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">${!nuevo && cambios ? '<span class="badge warn">Cambios sin guardar</span>' : ''}
         ${nuevo ? '<button type="button" class="btn btn-ghost" data-usr-cancelar>Cancelar</button>' : `<button type="button" class="btn btn-ghost" data-usr-deshacer ${cambios ? '' : 'disabled'}>Deshacer</button>`}
         <button type="button" class="btn btn-accent" data-usr-guardar>${nuevo ? 'Crear usuario' : 'Guardar'}</button></span>
     </div>`;
+}
+async function usrDesactivar(btn, reactivar){
+  const u = USR.edit; if(!u || !u.id) return;
+  if(!reactivar && !confirm('¿Desactivar a ' + (u.name || 'esta persona') + '?\n\nYa no podrá entrar a la app, pierde todos sus accesos y deja de recibir notificaciones. Lo que registró sigue con su nombre.' + (usrSuper() ? '' : '\n\nSolo el chef ejecutivo puede reactivarla después.'))) return;
+  btn.disabled = true;
+  const r = await usuariosAdmin({ accion: reactivar ? 'reactivar' : 'desactivar', user_id: u.id });
+  btn.disabled = false;
+  if(r.error){ showToast(r.error, 'danger'); return; }
+  showToast(reactivar ? (u.name + ' reactivado. Ahora elige su cargo y su área y guarda.') : (u.name + ' quedó desactivado.'), 'ok');
+  if(!reactivar && !usrSuper()) USR.sel = null;
+  await loadUsers();
 }
 async function usrGuardar(btn){
   const u = USR.edit, nuevo = !u.id, c = CARGO_POR[u.cargo], pass = document.getElementById('usrPass').value || '';
@@ -14978,6 +15005,7 @@ document.getElementById('usersList').addEventListener('input', e => {
 document.getElementById('usersList').addEventListener('click', e => {
   const t = e.target.closest('button'); if(!t || !USR.lista) return;
   if(t.dataset.usrF != null){ USR.filtro = t.dataset.usrF; usrPintarLista(); return; }
+  if(t.dataset.usrEstado){ USR.estado = t.dataset.usrEstado; usrPintarLista(); return; }
   if(t.dataset.usr){ usrAbrir(t.dataset.usr); return; }
   if(t.id === 'usrNuevo'){ USR.sel = null; USR.pass = ''; USR.edit = { id: null, name: '', email: '', cargo: 'auxiliar', sedes: [], areas: [], extras: [] }; USR.orig = ''; usrPintarLista(); usrPintarFicha(); return; }
   if(t.dataset.usrAcceso){ USR.acceso = t.dataset.usrAcceso; USR.edit.email = ''; usrPintarFicha(); return; }
@@ -14985,6 +15013,7 @@ document.getElementById('usersList').addEventListener('click', e => {
   if(t.hasAttribute('data-usr-deshacer')){ usrAbrir(USR.edit.id); return; }
   if(t.hasAttribute('data-usr-cancelar')){ USR.edit = null; usrPintarFicha(); return; }
   if(t.hasAttribute('data-usr-guardar')) usrGuardar(t);
+  if(t.hasAttribute('data-usr-desactivar') || t.hasAttribute('data-usr-reactivar')) usrDesactivar(t, t.hasAttribute('data-usr-reactivar'));
 });
 document.getElementById('usersList').addEventListener('change', e => {
   const t = e.target, u = USR.edit; if(!u) return;
