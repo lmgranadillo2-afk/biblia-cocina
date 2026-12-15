@@ -1639,6 +1639,7 @@ nav.tabs button{position:relative;}
 .ent-dudosas{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px;}
 .ent-dudosas li{display:flex; flex-wrap:wrap; gap:8px; align-items:center;}
 .ent-dudosas li span{flex:1; min-width:180px; font-size:14px;}
+.ent-dudosas input[type=time]{min-height:36px; padding:4px 8px; border:1px solid var(--border); border-radius:var(--radius-sm, 6px); font:inherit; background:var(--surface);}
 .ent-lista{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; font-size:14px;}
 .ent-lista li.rech{color:var(--text-dim); text-decoration:line-through;}
 .hor-marc{font:500 11.5px 'IBM Plex Mono',monospace; color:var(--info); margin-top:2px;}
@@ -5312,7 +5313,7 @@ const CHAT_COLORES = ['#2D628C', '#2F7A45', '#A4660A', '#8C3F6B', '#B0382A', '#5
 const chatColor = id => CHAT_COLORES[[...String(id || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % CHAT_COLORES.length];
 const chatIniciales = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
 function chatAvatar(c){
-  return c.tipo === 'punto'
+  return c.tipo === 'punto' || c.tipo === 'avisos'
     ? `<span class="chat-av grupo" aria-hidden="true">${escapeHtml(chatIniciales(c.titulo))}</span>`
     : `<span class="chat-av" style="background:${chatColor(c.otro_id)}" aria-hidden="true">${escapeHtml(chatIniciales(c.titulo))}</span>`;
 }
@@ -5407,6 +5408,8 @@ function chatMostrarConversacion(c){
   document.getElementById('chatConvAv').outerHTML = chatAvatar(c).replace('<span class="chat-av', '<span id="chatConvAv" class="chat-av');
   document.getElementById('chatConvNombre').textContent = c.titulo;
   document.getElementById('chatConvSub').textContent = c.tipo === 'punto' ? 'Todo el punto · ' + currentLocation.name : (c.subtitulo || '');
+  // "Avisos de marcación": los escribe la app; no se responde.
+  document.getElementById('chatForm').hidden = c.tipo === 'avisos';
 }
 
 async function chatAbrir(id){
@@ -8750,6 +8753,18 @@ function kioscoPintar(estado, extra){
     marco.classList.add('no'); est.textContent = 'No te reconozco';
     panel.innerHTML = cab + '<h2>No te reconozco</h2><p>Acércate, quítate el tapabocas y mira de frente. Si sigue sin reconocerte, llama al líder.</p>' + kioscoPie();
   }
+  else if(estado === 'reconocido' && (() => { const u = kioscoUltima(KIO.persona.id); return u && u.tipo === 'entrada' && String(u.fecha_turno || '').slice(0, 10) < horHoy(); })()){
+    // Entró un día anterior y no marcó salida: se le pregunta antes de marcar la entrada de hoy.
+    const p = KIO.persona, ult = kioscoUltima(p.id);
+    marco.classList.add('warn'); est.textContent = 'Reconocido';
+    panel.innerHTML = `<div class="kio-lugar">${escapeHtml(r.hora)}</div><h2>Hola, ${escapeHtml(p.nombre.split(' ')[0])}</h2>
+      <div class="kio-info"><span>El ${escapeHtml(new Date(ult.at).toLocaleDateString('es-CO', { weekday: 'long' }))} entraste a las <b>${escapeHtml(new Date(ult.at).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }))}</b> y no marcaste la salida.</span>
+        <span>¿Saliste a la hora en que terminaba tu turno?</span></div>
+      <button type="button" class="kio-grande entrada" data-kio="olvido-si">Sí · marcar mi entrada de hoy</button>
+      <button type="button" class="kio-sec" data-kio="olvido-no">No me acuerdo · que lo revise el líder</button>
+      <button type="button" class="kio-sec kio-plano" data-kio="nosoy">No soy ${escapeHtml(p.nombre.split(' ')[0])}</button>`;
+    KIO.volver = setTimeout(() => { if(KIO.estado === 'reconocido') kioscoReiniciar(); }, 20000);
+  }
   else if(estado === 'reconocido'){
     const p = KIO.persona, ult = kioscoUltima(p.id), dentro = ult && ult.tipo === 'entrada', turno = kioscoTurno(p.id), atraso = kioscoAtraso(p.id), tol = Number(kioscoCfg(p.id).tolerancia_min ?? 5);
     marco.classList.add(KIO.match.dudosa ? 'warn' : 'ok'); est.textContent = KIO.match.dudosa ? 'Reconocido (con duda)' : 'Reconocido';
@@ -8849,6 +8864,13 @@ document.getElementById('horKiosco').addEventListener('click', async e => {
   const b = e.target.closest('[data-kio]'); if(!b) return;
   const a = b.dataset.kio;
   if(a === 'nosoy' || a === 'volver') kioscoReiniciar();
+  else if((a === 'olvido-si' || a === 'olvido-no') && KIO.persona){
+    clearTimeout(KIO.volver); b.disabled = true;
+    const pid = KIO.persona.id, { data, error } = await supa.rpc('horario_cerrar_olvido', { p_personal: pid, p_confirma: a === 'olvido-si' });
+    if(error){ kioscoPintar('error', 'No se pudo cerrar la salida anterior: ' + error.message); return; }
+    if(data) KIO.datos.marc.push({ personal_id: pid, tipo: 'salida', at: data, fecha_turno: (kioscoUltima(pid) || {}).fecha_turno });
+    await kioscoMarcar(pid, 'entrada', { distancia: KIO.match.d, dudosa: KIO.match.dudosa });
+  }
   else if(a === 'manual'){ clearTimeout(KIO.timer); kioscoPintar('clave', 'manual'); }
   else if(a === 'salirclave'){ clearTimeout(KIO.timer); kioscoPintar('clave', 'salir'); }
   else if(a === 'reintentar'){ kioscoCerrar(); kioscoAbrir(); }
@@ -8945,16 +8967,17 @@ async function horPintarEnTurno(){
   const box = document.getElementById('horSemana');
   if(!ENT.datos) box.innerHTML = '<div class="empty-note">Cargando...</div>';
   const carga = ++ENT.carga, a = HOR.areaId, hoy = horHoy(), dHoy = new Date(), dia = (dHoy.getDay() + 6) % 7 + 1, lunes = horIso(horLunesDe(dHoy));
-  const [sem, mar, nov] = await Promise.all([
+  const [sem, mar, nov, aut] = await Promise.all([
     supa.from('horario_semanas').select('id').eq('area_id', a).eq('lunes', lunes).maybeSingle(),
     supa.from('horario_marcaciones').select('*').eq('area_id', a).gte('at', new Date(Date.now() - 20 * 3600 * 1000).toISOString()).order('at'),
     supa.from('horario_novedades').select('personal_id, tipo, desde, hasta').eq('area_id', a).lte('desde', hoy).gte('hasta', hoy),
+    supa.from('horario_marcaciones').select('*').eq('area_id', a).eq('automatica', true).eq('estado', 'valida').is('revisada_at', null).gte('at', new Date(Date.now() - 7 * 86400000).toISOString()).order('at'),
   ]);
   if(carga !== ENT.carga || HOR.sub !== 'enturno') return;
   if(mar.error){ box.innerHTML = `<div class="empty-note">${/horario_marcaciones/.test(mar.error.message) ? 'La marcación todavía no está lista en la base de datos (falta correr sql/horarios_10_marcacion.sql).' : escapeHtml(mar.error.message)}</div>`; return; }
   let asig = [];
   if(sem.data){ const r = await supa.from('horario_asignaciones').select('*').eq('semana_id', sem.data.id).eq('dia', dia); asig = r.data || []; }
-  ENT.datos = { asig, marc: mar.data || [], nov: nov.data || [] };
+  ENT.datos = { asig, marc: mar.data || [], nov: nov.data || [], autos: aut.error ? [] : (aut.data || []) };
   entPintar();
   entSuscribir();
   clearInterval(ENT.timer); ENT.timer = setInterval(() => { if(HOR.sub === 'enturno' && document.getElementById('view-horarios').classList.contains('active')) entPintar(); else { clearInterval(ENT.timer); } }, 60000);
@@ -8976,7 +8999,12 @@ function entEstado(p){
   const a = D.asig.find(x => x.personal_id === p.id);
   const tramos = a && a.tipo !== 'descanso' ? horTramosMin(horTramosDe(a)) : [];
   const tol = Number((HOR.cfg && HOR.cfg.tolerancia_min) ?? 5);
-  if(ult && ult.tipo === 'entrada'){ const min = Math.round((ahora - new Date(ult.at)) / 60000); return { k: 'dentro', o: 1, txt: `Entró ${hhmm(ult.at)} · lleva ${min >= 60 ? Math.floor(min / 60) + ' h ' + (min % 60) + ' min' : min + ' min'}`, badge: 'ok', lbl: 'En turno' }; }
+  if(ult && ult.tipo === 'entrada'){
+    // Turno de un día anterior abierto, o el de hoy terminó hace más del margen de aviso: no ha marcado salida.
+    const fin = tramos.length ? Math.max(...tramos.map(t => t[1])) : null, margen = Number((HOR.cfg && HOR.cfg.aviso_salida_min) ?? 60);
+    if(String(ult.fecha_turno || '').slice(0, 10) < horHoy() || (fin !== null && mAhora >= fin + margen && String(ult.fecha_turno || '').slice(0, 10) === horHoy()))
+      return { k: 'sinsalida', o: 0, txt: `Entró ${hhmm(ult.at)}${String(ult.fecha_turno || '').slice(0, 10) < horHoy() ? ' (día anterior)' : ''} · su turno ya terminó y no ha marcado salida`, badge: 'danger', lbl: 'Sin salida', fin };
+    const min = Math.round((ahora - new Date(ult.at)) / 60000); return { k: 'dentro', o: 1, txt: `Entró ${hhmm(ult.at)} · lleva ${min >= 60 ? Math.floor(min / 60) + ' h ' + (min % 60) + ' min' : min + ' min'}`, badge: 'ok', lbl: 'En turno' }; }
   if(nov) return { k: 'nov', o: 6, txt: 'No viene hoy (' + HOR_TIPOS[nov.tipo].toLowerCase() + ')', badge: 'neutral', lbl: 'Novedad' };
   if(!a || a.tipo === 'descanso') return { k: 'desc', o: 7, txt: a ? 'Descansa hoy' : 'Sin turno hoy', badge: 'neutral', lbl: '' };
   const actual = tramos.find(([i, f]) => mAhora >= i - 30 && mAhora < f), prox = tramos.find(([i]) => i > mAhora);
@@ -8990,6 +9018,27 @@ function entEstado(p){
   if(prox) return { k: 'llega', o: 2, txt: `Entra ${horHoraCorta(String(Math.floor(prox[0] / 60) % 24).padStart(2, '0') + ':' + String(prox[0] % 60).padStart(2, '0'))}`, badge: 'info', lbl: 'Más tarde' };
   return { k: 'salio', o: 5, txt: 'Ya terminó su turno y no marcó salida', badge: 'warn', lbl: 'Sin salida' };
 }
+// Arriba de En turno: quién no ha llegado, quién no marcó salida y las salidas que cerró la app, con la acción a la mano.
+function entAtencionHtml(personas){
+  const D = ENT.datos, hm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const hhmm = iso => new Date(iso).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+  const malos = personas.filter(x => x.e.k === 'tarde' || x.e.k === 'sinsalida'), autos = D.autos || [];
+  if(!malos.length && !autos.length) return '';
+  const acc = HOR.editor;
+  const filas = malos.map(({ p, e }) => {
+    const tipo = e.k === 'tarde' ? 'entrada' : 'salida';
+    const def = e.k === 'sinsalida' && e.fin !== null && e.fin !== undefined && e.fin < 1440 ? String(Math.floor(e.fin / 60)).padStart(2, '0') + ':' + String(e.fin % 60).padStart(2, '0') : hm(new Date());
+    return `<li><span><b>${escapeHtml(p.nombre)}</b> · ${escapeHtml(e.txt)}</span>${acc ? `<input type="time" id="entH-${p.id}" value="${def}" aria-label="Hora de ${tipo} de ${escapeHtml(p.nombre)}">
+      <button type="button" class="btn btn-accent btn-small" data-ent-marcar="${p.id}|${tipo}">Marcar ${tipo}</button>` : ''}</li>`;
+  }).concat(autos.map(m => {
+    const p = HOR.personal.find(x => x.id === m.personal_id), d = new Date(m.at);
+    return `<li><span><b>${escapeHtml(p ? p.nombre : '?')}</b> · salida puesta por la app: ${escapeHtml(d.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric' }))} ${escapeHtml(hhmm(m.at))} ${m.dudosa ? '(no tenía turno: se cerró a las 8 horas)' : '(hora del turno)'}</span>${acc ? `
+      <button type="button" class="btn btn-ok btn-small" data-ent-auto="${m.id}|ok">Está bien</button>
+      <input type="time" id="entA-${m.id}" value="${hm(d)}" aria-label="Hora real de salida"><button type="button" class="btn btn-secondary btn-small" data-ent-auto="${m.id}|corregir">Corregir hora</button>` : ''}</li>`;
+  }));
+  return `<div class="hor-checks"><div class="hor-check"><h3><span class="badge danger">${filas.length}</span> Requieren atención</h3><ul class="ent-dudosas">${filas.join('')}</ul>
+    <span class="field-help">Al líder le llega un aviso por el chat (Avisos de marcación) a los ${Number((HOR.cfg && HOR.cfg.aviso_llegada_min) ?? 15)} min de la hora de entrada sin marcar y a los ${Number((HOR.cfg && HOR.cfg.aviso_salida_min) ?? 60)} min del fin del turno sin salida. Si a las 6 horas sigue abierta, la app la cierra a la hora del turno y queda aquí para confirmarla o corregirla.</span></div></div>`;
+}
 function entPintar(){
   const box = document.getElementById('horSemana'), D = ENT.datos; if(!D) return;
   const personas = HOR.personal.filter(p => p.activo).map(p => ({ p, e: entEstado(p) }));
@@ -9000,10 +9049,12 @@ function entPintar(){
     <div class="pren-totales">
       <div class="pren-tot ent ok"><span class="field-label">En turno</span><b>${n('dentro')}</b></div>
       <div class="pren-tot ent danger"><span class="field-label">No han llegado</span><b>${n('tarde')}</b></div>
+      <div class="pren-tot ent danger"><span class="field-label">Sin salida</span><b>${n('sinsalida')}</b></div>
       <div class="pren-tot ent info"><span class="field-label">Por llegar</span><b>${n('llega')}</b></div>
       <div class="pren-tot ent warn"><span class="field-label">En pausa</span><b>${n('pausa')}</b></div>
       <div class="pren-tot ent"><span class="field-label">Salieron</span><b>${n('salio')}</b></div>
     </div>`;
+  h += entAtencionHtml(personas);
   if(dudosas.length) h += `<div class="hor-checks"><div class="hor-check warn"><h3><span class="badge warn">${dudosas.length} por revisar</span> Marcaciones dudosas</h3>
     <ul class="ent-dudosas">${dudosas.map(m => { const p = HOR.personal.find(x => x.id === m.personal_id); return `<li><span>${escapeHtml(p ? p.nombre : '?')} · ${m.tipo} ${escapeHtml(new Date(m.at).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }))} · ${m.geo_estado === 'fuera' ? `a ${m.geo_metros >= 1000 ? horNum(Math.round(m.geo_metros / 100) / 10) + ' km' : m.geo_metros + ' m'} del restaurante` : m.geo_estado === 'sin_ubicacion' ? 'sin ubicación' : 'reconocimiento dudoso'}</span>
       ${m.foto_path ? `<button type="button" class="btn btn-ghost btn-small" data-ent-foto="${escapeHtml(m.foto_path)}">Ver foto</button>` : ''}
@@ -9043,6 +9094,24 @@ document.getElementById('horSemana').addEventListener('click', async e => {
     if(w) w.location.href = data.signedUrl; else window.location.href = data.signedUrl;
     return;
   }
+  const mk = e.target.closest('[data-ent-marcar]');
+  if(mk){
+    const [pid, tipo] = mk.dataset.entMarcar.split('|'), hora = (document.getElementById('entH-' + pid) || {}).value;
+    if(!hora){ showToast('Escribe la hora', 'warn'); return; }
+    mk.disabled = true;
+    const { error } = await supa.rpc('horario_marcar_lider', { p_personal: pid, p_tipo: tipo, p_hora: hora });
+    if(error){ showToast(/horario_marcar_lider/.test(error.message) ? 'Falta correr sql/marcacion_avisos.sql' : error.message, 'danger'); mk.disabled = false; return; }
+    showToast((tipo === 'entrada' ? 'Entrada' : 'Salida') + ' marcada a las ' + horHoraCorta(hora), 'ok'); horPintarEnTurno(); return;
+  }
+  const au = e.target.closest('[data-ent-auto]');
+  if(au){
+    const [id, acc] = au.dataset.entAuto.split('|'), hora = acc === 'corregir' ? (document.getElementById('entA-' + id) || {}).value : null;
+    if(acc === 'corregir' && !hora){ showToast('Escribe la hora real de salida', 'warn'); return; }
+    au.disabled = true;
+    const { error } = await supa.rpc('horario_revisar_salida_auto', { p_id: id, p_hora: hora });
+    if(error){ showToast('No se pudo guardar: ' + error.message, 'danger'); au.disabled = false; return; }
+    showToast(hora ? 'Salida corregida a las ' + horHoraCorta(hora) : 'Salida confirmada', 'ok'); horPintarEnTurno(); return;
+  }
   const r = e.target.closest('[data-ent-revisar]');
   if(r){
     const [id, ok] = r.dataset.entRevisar.split('|'); r.disabled = true;
@@ -9073,6 +9142,8 @@ function horPintarConfig(){
       <div class="hor-cfg-row">
         ${inp('horario_config', HOR.areaId, 'jornada_max', HOR.cfg.jornada_max, 'Jornada máxima (h)', 'number', ' min="1" max="80" step="0.5"')}
         ${inp('horario_config', HOR.areaId, 'tolerancia_min', HOR.cfg.tolerancia_min ?? 5, 'Tolerancia de llegada (min)', 'number', ' min="0" max="60" step="1"')}
+        ${inp('horario_config', HOR.areaId, 'aviso_llegada_min', HOR.cfg.aviso_llegada_min ?? 15, 'Avisar si no marca entrada (min)', 'number', ' min="1" max="240" step="1"')}
+        ${inp('horario_config', HOR.areaId, 'aviso_salida_min', HOR.cfg.aviso_salida_min ?? 60, 'Avisar si no marca salida (min)', 'number', ' min="1" max="360" step="1"')}
         ${inp('horario_config', HOR.areaId, 'cierre_minimo', HOR.cfg.cierre_minimo ?? 0, 'Personas que deben cerrar', 'number', ' min="0" max="20" step="1"')}
         ${inp('horario_config', HOR.areaId, 'nocturno_desde', ((HOR.cfg && HOR.cfg.nocturno_desde) || '19:00').slice(0, 5), 'Nocturno desde', 'time')}
         ${inp('horario_config', HOR.areaId, 'nocturno_hasta', ((HOR.cfg && HOR.cfg.nocturno_hasta) || '06:00').slice(0, 5), 'Nocturno hasta', 'time')}
