@@ -5096,7 +5096,8 @@ function enterArea(loc, area){
   roleBadge.textContent = (typeof CARGO_POR !== 'undefined' && CARGO_POR[profile.cargo]) ? CARGO_POR[profile.cargo].n : esRrhh() ? 'Recursos humanos' : esFacturas() ? 'Facturas' : esMercadeo() ? 'Mercadeo' : esInformes() ? 'Informes' : profile.role === 'admin' ? 'Admin' : 'Cocina';
   roleBadge.className = 'role-badge ' + profile.role;
   document.getElementById('tab-admin').style.display = (profile.role === 'admin' || esGestorBarras()) ? '' : 'none';
-  // El director general de barras entra a Admin solo para Producción (de la Barra en la que está, solo lectura) y
+  // El director general de barras entra a Admin solo para Producción (de la Barra en la que está: marca ingresado o anula,
+  // sql/produccion_barras_revisa.sql) y
   // Usuarios (la gente de las Barras, sql/usuarios_barras.sql).
   document.querySelectorAll('#adminGrupos [data-agrupo]').forEach(b => { b.style.display = esGestorBarras() && !['operacion', 'equipo'].includes(b.dataset.agrupo) ? 'none' : ''; });
   ['areas', 'puntos', 'bajas'].forEach(n => { document.getElementById('adminsub-' + n).style.display = esGestorBarras() ? 'none' : ''; });
@@ -14763,7 +14764,7 @@ function applyAdminFilters(){
   if(responsable) list = list.filter(p => p.responsable.toUpperCase().includes(responsable));
   adminFiltrados = list;
 
-  renderProdHistory(list, document.getElementById('adminList'), document.getElementById('adminCount'), !esGestorBarras());
+  renderProdHistory(list, document.getElementById('adminList'), document.getElementById('adminCount'), true);
 }
 
 function openVoidModal(id){
