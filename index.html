@@ -7836,12 +7836,13 @@ function prenDia(d, p, iso, lunes, dia){
 // Reglas de liquidación. Una quincena CERRADA se calcula siempre con las reglas con que se cerró
 // (horario_quincenas_cerradas.reglas: las cerradas antes del cambio quedaron en 1), para que no cambie lo ya pagado.
 // Las abiertas (o reabiertas) usan las reglas que definió RRHH el 15 dic 2026 (v2, sql/nomina_reglas_rrhh.sql):
-//   extras por día después de 7 h · incapacidad general 100 % días 1-2, 66,67 % hasta 90, 50 % hasta 180 (EPS)
+//   extras después de 42 h en la semana (lunes a domingo), contando 7 h por cada día pagado sin trabajar
+//   (descanso, festivo, incapacidad, vacaciones, permiso remunerado…), como el sistema de marcación anterior · incapacidad general 100 % días 1-2, 66,67 % hasta 90, 50 % hasta 180 (EPS)
 //   y 50 % del 181 al 540 (fondo de pensiones) · el compensatorio no da auxilio de transporte.
 function prenReglas(d){ return d && d.cerrada ? (Number(d.cerrada.reglas) || 1) : 2; }
 function prenCalcular(d, per){
   const reglas = prenReglas(d);
-  const jornada = horJornada() * 60, limDia = prenPct('extra_desde_horas_dia', 7) * 60;
+  const jornada = horJornada() * 60, diaPagado = jornada / 6;
   const nd = horMin((HOR.cfg && HOR.cfg.nocturno_desde) || '19:00'), nh = horMin((HOR.cfg && HOR.cfg.nocturno_hasta) || '06:00');
   const pRn = prenPct('recargo_nocturno', 35) / 100, pHed = prenPct('extra_diurna', 25) / 100, pHen = prenPct('extra_nocturna', 75) / 100;
   const pDom = prenPct('recargo_dominical', 0) / 100, pFes = prenPct('recargo_festivo', 90) / 100, horasMes = prenPct('horas_mes', 210) || 210;
@@ -7855,16 +7856,15 @@ function prenCalcular(d, per){
     // Salario fijo (líderes de dirección y confianza): sin horas extra ni recargos; las horas se muestran igual.
     const vhMin = r.sal && !p.salario_fijo ? r.sal / horasMes / 60 : 0;
     for(const lunes of semanas){
-      let acum = 0;
+      let acum = 0, descUsado = 0;
       for(let dia = 1; dia <= 7; dia++){
-        let acumDia = 0; // v2: las horas extra se cuentan por día (cada minuto una sola vez)
         const iso = prenSumarDias(lunes, dia - 1), enPeriodo = iso >= d.desde && iso <= d.hasta;
         const x = prenDia(d, p, iso, lunes, dia);
         const det = { iso, dia, tipo: x.tipo, fest: d.festivos[iso] || null, min: 0, extra: 0, noct: 0, x };
         if(x.tipo === 'turno'){
           for(const [a, b] of x.tramos){
             for(let m = a; m < b; m++){
-              const extra = reglas === 1 ? acum >= jornada : acumDia >= limDia; acum++; acumDia++;
+              const extra = acum >= jornada; acum++;
               const isoM = m >= 1440 ? prenSumarDias(iso, Math.floor(m / 1440)) : iso;
               if(isoM < d.desde || isoM > d.hasta) continue;
               const hd = m % 1440, noct = nd > nh ? (hd >= nd || hd < nh) : (hd >= nd && hd < nh);
@@ -7879,6 +7879,12 @@ function prenCalcular(d, per){
           if(enPeriodo && det.min){ r.dias++; if(x.prog && iso <= horHoy()) r.prog++; }
           if(enPeriodo && x.reg && x.reg.estado === 'tarde'){ r.tarde++; r.tardeMin += Number(x.reg.minutos_tarde) || 0; }
         }
+        // v2: el día pagado sin trabajar suma 7 h (42 ÷ 6) a la semana, en su lugar dentro de la semana
+        // (descanso: solo el primero de la semana, el descanso obligatorio; festivos y novedades pagadas, todos).
+        if(reglas !== 1 && ((x.tipo === 'desc' && !(descUsado++)) || (x.tipo === 'vacio' && d.festivos[iso])
+          || (x.tipo === 'nov' && x.nov.tipo !== 'vacante' && !(x.nov.tipo === 'permiso' && x.nov.remunerado === false)))) acum += diaPagado;
+        // Festivo trabajado: el día cuenta al menos 7 h en la semana (el festivo ya es un día pagado).
+        if(reglas !== 1 && x.tipo === 'turno' && d.festivos[iso]){ const trab = x.tramos.reduce((t, [i, f]) => t + f - i, 0); if(trab < diaPagado) acum += diaPagado - trab; }
         if(!enPeriodo) continue;
         if(x.tipo === 'nov'){
           const t = x.nov.tipo;
@@ -8107,7 +8113,7 @@ function prenRender(){
   const extras = tot('hed') + tot('hen') + tot('hedf') + tot('henf'), noct = tot('rn') + tot('dfn') + tot('hen') + tot('henf'), domf = tot('dfd') + tot('dfn') + tot('hedf') + tot('henf');
   html += `<div class="pren-totales">
     <div class="pren-tot"><span class="field-label">Horas trabajadas</span><b>${h2(tot('h'))}</b><small>${res.filter(r => r.min.h).length} personas</small></div>
-    <div class="pren-tot"><span class="field-label">Horas extra</span><b>${h2(extras)}</b><small>${prenReglas(PREN.datos) === 1 ? 'más de ' + horNum(horJornada()) + ' h en la semana' : 'más de ' + horNum(prenPct('extra_desde_horas_dia', 7)) + ' h en el día'}</small></div>
+    <div class="pren-tot"><span class="field-label">Horas extra</span><b>${h2(extras)}</b><small>${'más de ' + horNum(horJornada()) + ' h en la semana' + (prenReglas(PREN.datos) === 1 ? '' : ' (descansos cuentan ' + horNum(horJornada() / 6) + ' h)')}</small></div>
     <div class="pren-tot"><span class="field-label">Horas nocturnas</span><b>${h2(noct)}</b><small>${horHoraCorta((HOR.cfg && HOR.cfg.nocturno_desde) || '19:00')} a ${horHoraCorta((HOR.cfg && HOR.cfg.nocturno_hasta) || '06:00')}</small></div>
     <div class="pren-tot"><span class="field-label">Dominicales y festivas</span><b>${h2(domf)}</b><small>${prenPct('recargo_dominical', 0) > 0 ? 'domingos y festivos' : 'solo festivos (domingo ordinario)'}</small></div>
     ${PREN.pesos ? `<div class="pren-tot pesos"><span class="field-label">Recargos y extras</span><b>${prenPesos(res.reduce((s, r) => s + r.valor, 0))}</b><small>aparte del salario básico</small></div>
@@ -8171,7 +8177,6 @@ function prenParametrosHtml(){
   const pDom = prenPct('recargo_dominical', 0), pFes = prenPct('recargo_festivo', 90), pRn = prenPct('recargo_nocturno', 35), pHed = prenPct('extra_diurna', 25), pHen = prenPct('extra_nocturna', 75);
   return `<details class="pren-sec"><summary>Parámetros <span class="badge warn">Confírmalos con tu contador</span></summary><div class="pren-cuerpo">
     <div class="pren-params">
-      ${inp('extra_desde_horas_dia', 'Horas extra: las que pasen de estas horas en el día', prenPct('extra_desde_horas_dia', 7), ' min="1" max="24" step="0.5"')}
       ${inp('recargo_nocturno', 'Recargo nocturno %', pRn, ' min="0" max="200"')}
       ${inp('extra_diurna', 'Hora extra diurna: recargo %', pHed, ' min="0" max="200"')}
       ${inp('extra_nocturna', 'Hora extra nocturna: recargo %', pHen, ' min="0" max="200"')}
@@ -8192,7 +8197,7 @@ function prenParametrosHtml(){
       <tr><td>Festivo diurna / nocturna</td><td class="num">+${horNum(pFes)} % / +${horNum(pFes + pRn)} %</td></tr>
       <tr><td>Extra en festivo diurna / nocturna</td><td class="num">${horNum(100 + pHed + pFes)} % / ${horNum(100 + pHen + pFes)} %</td></tr>
     </tbody></table>
-    <p class="field-help">Horas extra por día: las que pasen de ${horNum(prenPct('extra_desde_horas_dia', 7))} h trabajadas ese día, contadas en el orden en que se trabajaron; cada hora se cuenta una sola vez. Incapacidad general: días 1 y 2 al 100 % (empresa), 3 a 90 al ${horNum(prenPct('incapacidad_pct', 66.67))} % y 91 a 180 al 50 % (EPS), 181 a 540 al 50 % (fondo de pensiones), nunca menos del mínimo diario; laboral al 100 % (ARL). El compensatorio se paga como día normal, sin auxilio de transporte. Vacaciones: cada día vale el promedio diario de todo lo devengado en los últimos 12 meses (o el tiempo trabajado, si es menos), sin auxilio de transporte; nunca menos que salario ÷ 30. Las quincenas cerradas conservan las reglas con que se cerraron. El horario nocturno se cambia en Configuración → Reglas.</p>
+    <p class="field-help">Horas extra: las que pasen de ${horNum(horJornada())} h en la semana (lunes a domingo; se cambia en Configuración → Jornada máxima). Cada día de descanso, festivo o novedad pagada sin trabajar suma ${horNum(horJornada() / 6)} h a la semana; la licencia no remunerada no suma. Cada hora se cuenta una sola vez. Incapacidad general: días 1 y 2 al 100 % (empresa), 3 a 90 al ${horNum(prenPct('incapacidad_pct', 66.67))} % y 91 a 180 al 50 % (EPS), 181 a 540 al 50 % (fondo de pensiones), nunca menos del mínimo diario; laboral al 100 % (ARL). El compensatorio se paga como día normal, sin auxilio de transporte. Vacaciones: cada día vale el promedio diario de todo lo devengado en los últimos 12 meses (o el tiempo trabajado, si es menos), sin auxilio de transporte; nunca menos que salario ÷ 30. Las quincenas cerradas conservan las reglas con que se cerraron. El horario nocturno se cambia en Configuración → Reglas.</p>
   </div></details>`;
 }
 
