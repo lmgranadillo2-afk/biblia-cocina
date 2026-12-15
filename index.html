@@ -580,6 +580,40 @@ main .ev-table tr.ev-total td{background:var(--surface-2); font-weight:700; padd
 .ainicio-acc .ico{color:var(--accent-strong);}
 .ainicio-acc b{display:block; font-size:14.5px;} .ainicio-acc small{font-size:12.5px; color:var(--text-muted);}
 .adminpanel.active{display:block;}
+/* Usuarios por cargo: lista + ficha */
+.usr-grid{display:grid; grid-template-columns:minmax(0,340px) minmax(0,1fr); gap:16px; align-items:start;}
+@media(max-width:900px){ .usr-grid{grid-template-columns:minmax(0,1fr);} }
+.usr-lista{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-card,14px); overflow:hidden;}
+.usr-buscar{padding:10px; border-bottom:1px solid var(--border); display:grid; gap:8px;}
+.usr-chips{display:flex; gap:6px; flex-wrap:wrap;}
+.usr-chips .chip{border:1px solid var(--border); background:transparent; border-radius:999px; padding:3px 10px; font-size:13px; cursor:pointer; min-height:32px; color:var(--text);}
+.usr-chips .chip.on{background:var(--text); color:var(--surface); border-color:var(--text);}
+#usrFilas{max-height:70vh; overflow-y:auto;}
+.usr-fila{display:flex; gap:10px; align-items:center; width:100%; padding:10px 12px; border:0; border-bottom:1px solid var(--border); background:none; text-align:left; cursor:pointer; color:var(--text); font:inherit;}
+.usr-fila.on{background:var(--accent-soft);}
+.usr-fila b{display:block; font-size:15px;} .usr-fila small{display:block; color:var(--text-muted); font-size:13px;}
+.usr-av{width:36px; height:36px; border-radius:50%; background:var(--surface-2); display:grid; place-items:center; font-weight:700; font-size:13px; flex:none;}
+.usr-ficha{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-card,14px); padding:16px;}
+.usr-fh h3{margin:0; font-size:20px;}
+.usr-sec{border-top:1px solid var(--border); padding:14px 0 6px; margin-top:12px;}
+.usr-sec h4{margin:0 0 2px; font-size:15px;}
+.usr-gtit{font-size:13px; font-weight:600; color:var(--text-muted); margin:10px 0 6px;}
+.usr-seg{display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px;}
+.usr-seg button{border:1px solid var(--border); background:var(--bg,var(--surface)); border-radius:12px; padding:10px; text-align:left; cursor:pointer; color:var(--text); font:inherit; min-height:44px;}
+.usr-seg button b{display:block; font-size:14.5px;} .usr-seg button span{font-size:12.5px; color:var(--text-muted);}
+.usr-seg button.on{border-color:var(--accent-strong); background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent-strong);}
+.usr-auto{background:var(--ok-bg); color:var(--ok); border-radius:10px; padding:10px 12px; font-weight:600;}
+.usr-opciones{display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px;}
+.usr-op{display:flex; gap:10px; align-items:flex-start; border:1px solid var(--border); border-radius:12px; padding:10px 12px; cursor:pointer;}
+.usr-op.on{background:var(--accent-soft); border-color:var(--accent-strong);}
+.usr-op b{display:block;} .usr-op span span{font-size:12.5px; color:var(--text-muted);}
+.usr-sede{margin-bottom:8px;} .usr-sede > b{font-size:14px;}
+.usr-areas{display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;}
+.usr-ar{display:flex; align-items:center; gap:8px; border:1px solid var(--border); border-radius:10px; padding:6px 10px; cursor:pointer; min-height:40px;}
+.usr-ar.on{background:var(--ok-bg); border-color:var(--ok);}
+.usr-op input, .usr-ar input{width:20px; height:20px; accent-color:var(--accent-strong); flex:none;}
+.usr-pie{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; border-top:1px solid var(--border); margin-top:14px; padding-top:12px;}
+.usr-copiar{display:flex; gap:8px; align-items:center;} .usr-copiar select{width:auto; min-width:170px;}
 .user-row{
   display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
   padding:14px 16px; margin-bottom:8px; border-radius:10px; border:1px solid var(--border); background:var(--surface);
@@ -2440,7 +2474,7 @@ nav.tabs button{position:relative;}
         <div class="admin-header">
           <h2>Usuarios y permisos</h2>
         </div>
-        <div class="empty-note" style="margin-bottom:14px;">Cambia el rol de cada persona entre <b>Cocina</b> (solo ver recetas, dejar observaciones, registrar producción) y <b>Admin</b> (además, ve todo el historial, puede anular registros y exportar).</div>
+        <div class="empty-note" style="margin-bottom:14px;">Elige el cargo de cada persona y dónde trabaja: la app pone sola los permisos.</div>
         <div id="userCrear"></div>
         <div id="usersList"></div>
       </div>
@@ -4913,7 +4947,7 @@ function enterArea(loc, area){
   document.getElementById('ctxLoc').textContent = loc.name;
   document.getElementById('userInitial').textContent = (profile.name || session.user.email || '?').trim().charAt(0).toUpperCase();
   const roleBadge = document.getElementById('whoRole');
-  roleBadge.textContent = esRrhh() ? 'Recursos humanos' : esFacturas() ? 'Facturas' : esMercadeo() ? 'Mercadeo' : esInformes() ? 'Informes' : profile.role === 'admin' ? 'Admin' : 'Cocina';
+  roleBadge.textContent = (typeof CARGO_POR !== 'undefined' && CARGO_POR[profile.cargo]) ? CARGO_POR[profile.cargo].n : esRrhh() ? 'Recursos humanos' : esFacturas() ? 'Facturas' : esMercadeo() ? 'Mercadeo' : esInformes() ? 'Informes' : profile.role === 'admin' ? 'Admin' : 'Cocina';
   roleBadge.className = 'role-badge ' + profile.role;
   document.getElementById('tab-admin').style.display = profile.role === 'admin' ? '' : 'none';
   document.getElementById('tab-calculadora').style.display = (profile.role === 'admin' || profile.is_super_admin) ? '' : 'none';
@@ -4926,7 +4960,7 @@ function enterArea(loc, area){
   document.getElementById('tab-inicio').style.display = (esRrhh() || esInformes() || esMercadeo() || esFacturas()) ? 'none' : '';
   INI.datos = null;
   document.getElementById('tab-rrhh').style.display = (esRrhh() || profile.role === 'admin' || profile.is_super_admin) ? '' : 'none';
-  document.getElementById('adminsub-usuarios').style.display = profile.is_super_admin ? 'inline-block' : 'none';
+  document.getElementById('adminsub-usuarios').style.display = (profile.is_super_admin || profile.role === 'admin') ? 'inline-block' : 'none';
   document.getElementById('adminsub-puntos').style.display = profile.is_super_admin ? 'inline-block' : 'none';
   if(esRrhh()){
     // Recursos humanos: solo Horarios (pre-nómina, quincenas, novedades) en cualquier punto y área.
@@ -14704,6 +14738,7 @@ document.getElementById('delLocConfirmBtn').addEventListener('click', async ()=>
 
 async function loadAccessMatrix(){
   const box = document.getElementById('accessMatrix');
+  box.innerHTML = '<div class="empty-note">Los accesos de cada persona ahora se dan en <b>Usuarios</b>, con su cargo.</div>'; return;
   if(allLocations.length === 0){
     box.innerHTML = '<div class="empty-note">Crea al menos un punto para poder asignar accesos.</div>';
     return;
@@ -14761,7 +14796,7 @@ async function usuariosAdmin(body){
   return data && data.error ? { error: data.error } : (data || {});
 }
 async function usuarioPintarCrear(){
-  const box = document.getElementById('userCrear');
+  const box = document.getElementById('userCrear'); box.innerHTML = ''; return;
   if(!profile || !profile.is_super_admin){ box.innerHTML = ''; return; }
   const { data: areas } = await supa.from('areas').select('id, name').eq('location_id', currentLocation.id).order('created_at', { ascending: true });
   box.innerHTML = `<form class="user-crear" id="userCrearForm">
@@ -14806,110 +14841,161 @@ document.getElementById('userCrear').addEventListener('submit', async e => {
   loadUsers();
 });
 
+/* ---------- USUARIOS POR CARGO (sql/usuarios_cargos.sql) ----------
+   Lista con buscador + una ficha por persona. El cargo pone solo los permisos; todo se guarda con usuario_guardar,
+   que revisa en la base lo que puede cada quien (el director solo su sede, solo líderes y auxiliares). */
+const CARGOS = [
+  { k: 'director', n: 'Director operativo', g: 'op', d: 'Admin de toda su sede. Crea líderes y auxiliares.', donde: 'sedes' },
+  { k: 'lider', n: 'Líder de área', g: 'op', d: 'Todo lo de su área y su horario. Recibe avisos de faltantes.', donde: 'areas' },
+  { k: 'auxiliar', n: 'Auxiliar', g: 'op', d: 'Recetario, producción, cronograma, bajas y subir facturas.', donde: 'areas' },
+  { k: 'chef', n: 'Chef ejecutivo', g: 'of', d: 'Maneja todo el aplicativo, en todas las sedes.', donde: 'auto', auto: 'Todas las sedes y áreas' },
+  { k: 'barras', n: 'Director general de barras', g: 'of', d: 'Líder de la Barra de todas las sedes.', donde: 'auto', auto: 'La Barra de cada sede, como líder' },
+  { k: 'rrhh', n: 'Recursos humanos', g: 'of', d: 'Nómina, quincenas, novedades y salarios.', donde: 'auto', auto: 'Nómina de todas las sedes' },
+  { k: 'comercial', n: 'Comercial y eventos', g: 'of', d: 'Eventos, seguimiento comercial, actas y montajes.', donde: 'auto', auto: 'El punto Eventos' },
+  { k: 'mercadeo', n: 'Mercadeo', g: 'of', d: 'Presupuesto y gastos de mercadeo.', donde: 'auto', auto: 'Mercadeo de todos los restaurantes' },
+];
+const CARGO_POR = Object.fromEntries(CARGOS.map(c => [c.k, c]));
+const USR_EXTRAS = [['facturas', 'Facturas', 'Ve y sube facturas de todas las sedes'], ['informes', 'Informes', 'Solo lectura: descarga informes'], ['shows', 'Shows', 'Programación de shows']];
+const USR = { lista: [], sedes: [], sel: null, edit: null, orig: '', q: '', filtro: '', acceso: 'cedula', pass: '' };
+const usrSuper = () => !!(profile && profile.is_super_admin);
+const usrSedesOp = () => USR.sedes.filter(s => !['admin', 'eventos'].includes(s.slug));
+const usrArea = id => { for(const s of USR.sedes){ const a = s.areas.find(x => x.id === id); if(a) return { ...a, sede: s }; } return null; };
+function usrDonde(u){
+  const c = CARGO_POR[u.cargo];
+  if(!c) return 'Sin cargo';
+  if(c.donde === 'auto') return c.auto;
+  if(c.donde === 'sedes') return u.sedes.map(id => (USR.sedes.find(s => s.id === id) || {}).name).filter(Boolean).join(', ') || 'Sin sede';
+  return u.areas.map(usrArea).filter(Boolean).map(a => a.name + ' · ' + a.sede.name).join(', ') || 'Sin área';
+}
+function usrDeFila(r){
+  const op = new Set(usrSedesOp().map(s => s.id));
+  return { id: r.id, name: r.name || '', email: r.email || '', cargo: r.cargo || '', puede: r.puede,
+    sedes: (r.sedes || []).filter(id => op.has(id)), areas: (r.areas || []).filter(id => { const a = usrArea(id); return a && op.has(a.sede.id); }),
+    extras: [r.es_facturas && 'facturas', r.es_informes && 'informes', r.es_shows && 'shows'].filter(Boolean) };
+}
 async function loadUsers(){
   const wrap = document.getElementById('usersList');
+  document.getElementById('userCrear').innerHTML = '';
   wrap.innerHTML = '<div class="empty-note">Cargando usuarios...</div>';
-  const { data, error } = await supa.from('profiles').select('*').order('created_at', {ascending:true});
-  if(error){ wrap.innerHTML = '<div class="empty-note">No se pudo cargar la lista de usuarios.</div>'; return; }
-  if(!data || data.length===0){ wrap.innerHTML = '<div class="empty-note">Aún no hay usuarios registrados.</div>'; return; }
-  usuarioPintarCrear();
-  wrap.innerHTML = data.map(u=>`
-    <div class="user-row" data-id="${u.id}">
-      <div class="u-main">
-        <div class="u-name">${escapeHtml(u.name || '(sin nombre)')}</div>
-        <div class="u-email">${escapeHtml(accesoTexto(u.email || ''))}</div>
-        <div class="user-pass" data-pass-box="${u.id}" hidden><input type="password" data-pass-input="${u.id}" placeholder="Contraseña nueva (mín. 8)" autocomplete="new-password" aria-label="Contraseña nueva de ${escapeHtml(u.name || '')}"><button type="button" class="btn btn-accent btn-small" data-pass-guardar="${u.id}">Guardar</button></div>
-      </div>
-      <div class="u-actions">
-        <select data-role-for="${u.id}">
-          <option value="cocina" ${u.role==='cocina'?'selected':''}>Cocina</option>
-          <option value="admin" ${u.role==='admin'?'selected':''}>Admin</option>
-        </select>
-        <label class="chip-check">
-          <input type="checkbox" data-super-for="${u.id}" ${u.is_super_admin?'checked':''}>
-          Super admin
-        </label>
-        <label class="chip-check" title="Ve solo nómina (pre-nómina, quincenas, novedades y salarios) de todos los puntos">
-          <input type="checkbox" data-rrhh-for="${u.id}" ${u.es_rrhh?'checked':''}>
-          Recursos humanos
-        </label>
-        <label class="chip-check" title="Ve y sube facturas de todos los puntos y áreas">
-          <input type="checkbox" data-facturas-for="${u.id}" ${u.es_facturas?'checked':''}>
-          Facturas
-        </label>
-        <label class="chip-check" title="Maneja el presupuesto y los gastos de mercadeo de todos los restaurantes">
-          <input type="checkbox" data-mercadeo-for="${u.id}" ${u.es_mercadeo?'checked':''}>
-          Mercadeo
-        </label>
-        <label class="chip-check" title="Solo lectura: descarga informes de todos los puntos y áreas">
-          <input type="checkbox" data-informes-for="${u.id}" ${u.es_informes?'checked':''}>
-          Informes
-        </label>
-        <label class="chip-check" title="Maneja la programación de shows de Cantina Dos Santos">
-          <input type="checkbox" data-shows-for="${u.id}" ${u.es_shows?'checked':''}>
-          Shows
-        </label>
-        <label class="chip-check" title="Crea y edita eventos, seguimiento comercial, actas y montajes (además debe tener acceso al punto Eventos)">
-          <input type="checkbox" data-eventos-for="${u.id}" ${u.edita_seguimiento_eventos?'checked':''}>
-          Eventos (edita)
-        </label>
-        <button class="btn btn-secondary btn-small" data-save-role="${u.id}">Guardar</button>
-        <button class="btn btn-ghost btn-small" data-pass-abrir="${u.id}">Cambiar contraseña</button>
-      </div>
-    </div>
-  `).join('');
-  wrap.querySelectorAll('[data-pass-abrir]').forEach(b => b.addEventListener('click', () => {
-    const box = wrap.querySelector(`[data-pass-box="${b.dataset.passAbrir}"]`); box.hidden = !box.hidden;
-    if(!box.hidden) box.querySelector('input').focus();
-  }));
-  wrap.querySelectorAll('[data-pass-guardar]').forEach(b => b.addEventListener('click', async () => {
-    const id = b.dataset.passGuardar, inp = wrap.querySelector(`[data-pass-input="${id}"]`);
-    if((inp.value || '').length < 8){ showToast('La contraseña debe tener al menos 8 caracteres', 'warn'); inp.focus(); return; }
-    b.disabled = true;
-    const r = await usuariosAdmin({ accion: 'password', user_id: id, password: inp.value });
-    b.disabled = false;
-    if(r.error){ showToast(r.error, 'danger'); return; }
-    inp.value = ''; wrap.querySelector(`[data-pass-box="${id}"]`).hidden = true;
-    showToast('Contraseña cambiada. Avísale a la persona su contraseña nueva.', 'ok');
-  }));
-  wrap.querySelectorAll('[data-save-role]').forEach(btn=>{
-    btn.addEventListener('click', async ()=>{
-      const id = btn.dataset.saveRole;
-      const select = wrap.querySelector(`[data-role-for="${id}"]`);
-      const superCb = wrap.querySelector(`[data-super-for="${id}"]`);
-      const newRole = select.value;
-      const newSuper = superCb.checked;
-      const newRrhh = wrap.querySelector(`[data-rrhh-for="${id}"]`).checked;
-      const newFacturas = wrap.querySelector(`[data-facturas-for="${id}"]`).checked;
-      const newMercadeo = wrap.querySelector(`[data-mercadeo-for="${id}"]`).checked;
-      const newInformes = wrap.querySelector(`[data-informes-for="${id}"]`).checked;
-      const newShows = wrap.querySelector(`[data-shows-for="${id}"]`).checked;
-      const newEventos = wrap.querySelector(`[data-eventos-for="${id}"]`).checked;
-      if(id === session.user.id && newRole !== 'admin'){
-        showToast('No puedes quitarte tu propio rol de admin desde aquí');
-        select.value = 'admin';
-        return;
-      }
-      if(id === session.user.id && !newSuper){
-        showToast('No puedes quitarte tu propio permiso de super admin desde aquí');
-        superCb.checked = true;
-        return;
-      }
-      const { error } = await supa.from('profiles').update({ role: newRole, is_super_admin: newSuper, es_rrhh: newRrhh, es_facturas: newFacturas, es_mercadeo: newMercadeo, es_informes: newInformes, es_shows: newShows, edita_seguimiento_eventos: newEventos }).eq('id', id);
-      if(error){ showToast('Error al actualizar: ' + error.message); return; }
-      // Eventos (edita): acceso al punto Eventos y a sus áreas, para que entre directo sin pedir área.
-      if(newEventos){
-        const { data: ev } = await supa.from('locations').select('id').eq('slug', 'eventos').maybeSingle();
-        if(ev){
-          await supa.from('user_locations').insert({ user_id: id, location_id: ev.id });   // si ya lo tenía, falla sin importar
-          const { data: evAreas } = await supa.from('areas').select('id').eq('location_id', ev.id);
-          for(const x of (evAreas || [])) await supa.from('user_areas').insert({ user_id: id, area_id: x.id });
-        }
-      }
-      showToast('Usuario actualizado');
-    });
-  });
+  const [rl, rs] = await Promise.all([supa.rpc('usuarios_listar'), supa.rpc('usuarios_sedes')]);
+  if(rl.error || rs.error){ wrap.innerHTML = '<div class="empty-note">No se pudo cargar la lista de usuarios' + (/usuarios_listar|usuarios_sedes|function/i.test((rl.error || rs.error).message) ? ': falta correr sql/usuarios_cargos.sql en Supabase.' : '.') + '</div>'; return; }
+  const sedes = {};
+  (rs.data || []).forEach(x => { (sedes[x.location_id] = sedes[x.location_id] || { id: x.location_id, name: x.location_name, slug: x.slug, areas: [] }).areas.push({ id: x.area_id, name: x.area_name, modules: x.modules || [] }); });
+  USR.sedes = Object.values(sedes);
+  USR.lista = (rl.data || []).map(r => ({ ...usrDeFila(r), fila: r }));
+  wrap.innerHTML = `<div class="usr-grid">
+    <section class="usr-lista" aria-label="Lista de usuarios">
+      <div class="usr-buscar"><input type="search" id="usrQ" placeholder="Buscar por nombre o cédula" aria-label="Buscar usuario" value="${escapeHtml(USR.q)}">
+        <button type="button" class="btn btn-accent" id="usrNuevo">+ Nuevo usuario</button>
+        <div class="usr-chips" id="usrFiltros"></div></div>
+      <div id="usrFilas"></div>
+    </section>
+    <section class="usr-ficha" id="usrFicha" aria-live="polite"></section></div>`;
+  const sel = USR.lista.find(u => u.id === USR.sel);
+  if(sel) usrAbrir(sel.id); else { USR.edit = null; usrPintarLista(); usrPintarFicha(); }
 }
+function usrPintarLista(){
+  const filtros = [['', 'Todos'], ['sin', 'Sin cargo'], ['op', 'Operación'], ...(usrSuper() ? [['of', 'Oficina']] : []), ...usrSedesOp().map(s => [s.id, s.name])];
+  document.getElementById('usrFiltros').innerHTML = filtros.map(([k, n]) => `<button type="button" class="chip ${USR.filtro === k ? 'on' : ''}" data-usr-f="${escapeHtml(k)}">${escapeHtml(n)}</button>`).join('');
+  const q = USR.q.trim().toLowerCase();
+  const sedeDe = u => { const c = CARGO_POR[u.cargo]; return c && c.donde === 'sedes' ? u.sedes : u.areas.map(id => (usrArea(id) || { sede: {} }).sede.id); };
+  const lista = USR.lista.filter(u => (!q || (u.name + ' ' + accesoTexto(u.email)).toLowerCase().includes(q))
+    && (!USR.filtro || (USR.filtro === 'sin' ? !u.cargo : USR.filtro === 'op' || USR.filtro === 'of' ? (CARGO_POR[u.cargo] || {}).g === USR.filtro : sedeDe(u).includes(USR.filtro))));
+  const ini = n => (n || '?').trim().split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
+  document.getElementById('usrFilas').innerHTML = lista.map(u => `<button type="button" class="usr-fila ${u.id === USR.sel ? 'on' : ''}" data-usr="${u.id}">
+      <span class="usr-av">${escapeHtml(ini(u.name))}</span>
+      <span><b>${escapeHtml(u.name || '(sin nombre)')}</b><small>${escapeHtml(CARGO_POR[u.cargo] ? CARGO_POR[u.cargo].n : 'Sin cargo')} · ${escapeHtml(usrDonde(u))}</small>
+      ${u.extras.map(x => `<span class="badge info">${escapeHtml(USR_EXTRAS.find(e => e[0] === x)[1])}</span>`).join(' ')}</span></button>`).join('')
+    || '<div class="empty-note" style="padding:12px;">Nadie coincide.</div>';
+}
+function usrAbrir(id){
+  const u = USR.lista.find(x => x.id === id); if(!u) return;
+  USR.sel = id; USR.edit = JSON.parse(JSON.stringify({ ...u, fila: undefined })); USR.orig = JSON.stringify(USR.edit); USR.pass = '';
+  usrPintarLista(); usrPintarFicha();
+}
+function usrPintarFicha(){
+  const box = document.getElementById('usrFicha'), u = USR.edit;
+  if(!u){ box.innerHTML = '<div class="empty-note">Elige una persona de la lista, o crea una nueva.</div>'; return; }
+  const nuevo = !u.id, sup = usrSuper(), c = CARGO_POR[u.cargo];
+  const permitidos = sup ? CARGOS : CARGOS.filter(x => x.k === 'lider' || x.k === 'auxiliar');
+  const grupo = (g, t) => { const xs = permitidos.filter(x => x.g === g); return xs.length ? `<p class="usr-gtit">${t}</p><div class="usr-seg" role="radiogroup" aria-label="${t}">${xs.map(x => `<button type="button" role="radio" aria-checked="${u.cargo === x.k}" class="${u.cargo === x.k ? 'on' : ''}" data-usr-cargo="${x.k}"><b>${x.n}</b><span>${x.d}</span></button>`).join('')}</div>` : ''; };
+  let donde = '<div class="empty-note">Elige primero el cargo.</div>';
+  if(c && c.donde === 'auto') donde = `<div class="usr-auto">✓ ${escapeHtml(c.auto)}. Lo pone el cargo; no hay que marcar nada.</div>`;
+  else if(c && c.donde === 'sedes') donde = `<p class="field-help">Marca la sede o sedes que dirige. Entra a todas sus áreas.</p><div class="usr-opciones">${usrSedesOp().map(s => `<label class="usr-op ${u.sedes.includes(s.id) ? 'on' : ''}"><input type="checkbox" data-usr-sede="${s.id}" ${u.sedes.includes(s.id) ? 'checked' : ''}><span><b>${escapeHtml(s.name)}</b><span>${escapeHtml(s.areas.map(a => a.name).join(', '))}</span></span></label>`).join('')}</div>`;
+  else if(c) donde = `<p class="field-help">Marca el área o áreas donde es ${u.cargo === 'lider' ? 'líder' : 'auxiliar'}.</p>${usrSedesOp().map(s => `<div class="usr-sede"><b>${escapeHtml(s.name)}</b><div class="usr-areas">${s.areas.map(a => `<label class="usr-ar ${u.areas.includes(a.id) ? 'on' : ''}"><input type="checkbox" data-usr-area="${a.id}" ${u.areas.includes(a.id) ? 'checked' : ''}>${escapeHtml(a.name)}</label>`).join('')}</div></div>`).join('')}`;
+  const cambios = JSON.stringify(u) !== USR.orig;
+  box.innerHTML = `
+    <div class="usr-fh">${nuevo ? `<div style="flex:1;">
+        <div class="seg-acceso" role="group" aria-label="Cómo entra"><button type="button" data-usr-acceso="cedula" class="${USR.acceso === 'cedula' ? 'on' : ''}">Entra con cédula</button><button type="button" data-usr-acceso="correo" class="${USR.acceso === 'correo' ? 'on' : ''}">Entra con correo</button></div>
+        <div class="field-row"><div class="field"><label class="field-label" for="usrAcceso">${USR.acceso === 'cedula' ? 'Cédula' : 'Correo'}</label><input type="${USR.acceso === 'cedula' ? 'text' : 'email'}" id="usrAcceso" ${USR.acceso === 'cedula' ? 'inputmode="numeric" maxlength="12" placeholder="Solo números"' : 'placeholder="persona@correo.com"'} autocomplete="off" value="${escapeHtml(u.email)}"></div>
+        <div class="field"><label class="field-label" for="usrNombre">Nombre</label><input type="text" id="usrNombre" maxlength="80" placeholder="Nombre y apellido" autocomplete="off" value="${escapeHtml(u.name)}"></div></div></div>`
+      : `<div><h3>${escapeHtml(u.name || '(sin nombre)')}</h3><div class="field-help">${escapeHtml(accesoTexto(u.email))} · <b>${escapeHtml(c ? c.n : 'Sin cargo')}</b></div></div>`}</div>
+    <div class="usr-sec"><h4>Cargo</h4><p class="field-help">El cargo pone solo los permisos.</p>${grupo('op', 'Operación en una sede')}${grupo('of', 'Oficina · todas las sedes')}</div>
+    <div class="usr-sec"><h4>Dónde</h4>${donde}</div>
+    ${sup ? `<div class="usr-sec"><h4>Permisos adicionales</h4><p class="field-help">Opcionales, para quien además necesite esto.</p><div class="usr-opciones">${USR_EXTRAS.map(([k, n, d]) => `<label class="usr-op ${u.extras.includes(k) ? 'on' : ''}"><input type="checkbox" data-usr-extra="${k}" ${u.extras.includes(k) ? 'checked' : ''}><span><b>${n}</b><span>${d}</span></span></label>`).join('')}</div></div>` : ''}
+    <div class="usr-sec"><h4>Contraseña</h4><input type="text" id="usrPass" autocomplete="new-password" placeholder="${nuevo ? 'Mínimo 8 caracteres; se la das a la persona' : 'Nueva contraseña (opcional)'}" style="max-width:420px;" value="${escapeHtml(USR.pass)}"></div>
+    <div class="usr-pie">
+      <label class="field-help usr-copiar">Copiar de <select id="usrCopiar"><option value="">Elige a alguien…</option>${USR.lista.filter(x => x.id !== u.id && x.cargo && permitidos.some(p => p.k === x.cargo)).map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('')}</select></label>
+      <span style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">${!nuevo && cambios ? '<span class="badge warn">Cambios sin guardar</span>' : ''}
+        ${nuevo ? '<button type="button" class="btn btn-ghost" data-usr-cancelar>Cancelar</button>' : `<button type="button" class="btn btn-ghost" data-usr-deshacer ${cambios ? '' : 'disabled'}>Deshacer</button>`}
+        <button type="button" class="btn btn-accent" data-usr-guardar>${nuevo ? 'Crear usuario' : 'Guardar'}</button></span>
+    </div>`;
+}
+async function usrGuardar(btn){
+  const u = USR.edit, nuevo = !u.id, c = CARGO_POR[u.cargo], pass = document.getElementById('usrPass').value || '';
+  if(!c){ showToast('Elige el cargo', 'warn'); return; }
+  if(c.donde === 'areas' && !u.areas.length){ showToast('Marca al menos un área', 'warn'); return; }
+  if(c.donde === 'sedes' && !u.sedes.length){ showToast('Marca la sede que dirige', 'warn'); return; }
+  if((nuevo || pass) && pass.length < 8){ showToast('La contraseña debe tener al menos 8 caracteres', 'warn'); return; }
+  const args = { cargo: u.cargo, sedes: c.donde === 'sedes' ? u.sedes : [], areas: c.donde === 'areas' ? u.areas : [], extras: usrSuper() ? u.extras : [] };
+  btn.disabled = true; btn.textContent = 'Guardando...';
+  try {
+    if(nuevo){
+      const acceso = (document.getElementById('usrAcceso').value || '').trim(), nombre = (document.getElementById('usrNombre').value || '').trim();
+      const cedula = USR.acceso === 'cedula' ? acceso.replace(/\D/g, '') : '';
+      if(USR.acceso === 'cedula' && !/^[0-9]{5,12}$/.test(cedula)){ showToast('La cédula debe tener de 5 a 12 números', 'warn'); return; }
+      if(USR.acceso === 'correo' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(acceso)){ showToast('Escribe un correo válido', 'warn'); return; }
+      if(!nombre){ showToast('Escribe el nombre', 'warn'); return; }
+      const r = await usuariosAdmin({ accion: 'crear', cedula, correo: USR.acceso === 'correo' ? acceso : '', nombre, password: pass, ...args });
+      if(r.error){ showToast(r.error, 'danger'); return; }
+      USR.sel = r.id; showToast('Usuario creado: ' + nombre + ' · ' + c.n + '. Dale su ' + (cedula ? 'cédula' : 'correo') + ' y su contraseña.', 'ok');
+    } else {
+      const { error } = await supa.rpc('usuario_guardar', { p_user: u.id, p_cargo: u.cargo, p_sedes: args.sedes, p_areas: args.areas, p_extras: args.extras });
+      if(error){ showToast('No se pudo guardar: ' + error.message, 'danger'); return; }
+      if(pass){ const r = await usuariosAdmin({ accion: 'password', user_id: u.id, password: pass }); if(r.error){ showToast('Guardado, pero la contraseña no: ' + r.error, 'warn'); await loadUsers(); return; } }
+      showToast('Guardado: ' + u.name + (pass ? '. Contraseña cambiada; avísale.' : ''), 'ok');
+    }
+    USR.pass = '';
+    await loadUsers();
+  } finally { btn.disabled = false; btn.textContent = nuevo ? 'Crear usuario' : 'Guardar'; }
+}
+document.getElementById('usersList').addEventListener('input', e => {
+  if(e.target.id === 'usrQ'){ USR.q = e.target.value; usrPintarLista(); }
+  if(e.target.id === 'usrNombre' && USR.edit) USR.edit.name = e.target.value;
+  if(e.target.id === 'usrAcceso' && USR.edit) USR.edit.email = e.target.value;
+  if(e.target.id === 'usrPass') USR.pass = e.target.value;
+});
+document.getElementById('usersList').addEventListener('click', e => {
+  const t = e.target.closest('button'); if(!t || !USR.lista) return;
+  if(t.dataset.usrF != null){ USR.filtro = t.dataset.usrF; usrPintarLista(); return; }
+  if(t.dataset.usr){ usrAbrir(t.dataset.usr); return; }
+  if(t.id === 'usrNuevo'){ USR.sel = null; USR.pass = ''; USR.edit = { id: null, name: '', email: '', cargo: 'auxiliar', sedes: [], areas: [], extras: [] }; USR.orig = ''; usrPintarLista(); usrPintarFicha(); return; }
+  if(t.dataset.usrAcceso){ USR.acceso = t.dataset.usrAcceso; USR.edit.email = ''; usrPintarFicha(); return; }
+  if(t.dataset.usrCargo){ USR.edit.cargo = t.dataset.usrCargo; usrPintarFicha(); return; }
+  if(t.hasAttribute('data-usr-deshacer')){ usrAbrir(USR.edit.id); return; }
+  if(t.hasAttribute('data-usr-cancelar')){ USR.edit = null; usrPintarFicha(); return; }
+  if(t.hasAttribute('data-usr-guardar')) usrGuardar(t);
+});
+document.getElementById('usersList').addEventListener('change', e => {
+  const t = e.target, u = USR.edit; if(!u) return;
+  const alternar = (lista, v, si) => si ? [...new Set([...lista, v])] : lista.filter(x => x !== v);
+  if(t.dataset.usrArea) u.areas = alternar(u.areas, t.dataset.usrArea, t.checked);
+  else if(t.dataset.usrSede) u.sedes = alternar(u.sedes, t.dataset.usrSede, t.checked);
+  else if(t.dataset.usrExtra) u.extras = alternar(u.extras, t.dataset.usrExtra, t.checked);
+  else if(t.id === 'usrCopiar' && t.value){ const o = USR.lista.find(x => x.id === t.value); if(o){ Object.assign(u, { cargo: o.cargo, sedes: [...o.sedes], areas: [...o.areas], extras: usrSuper() ? [...o.extras] : u.extras }); showToast('Copiado de ' + o.name + '. Revisa y guarda.', 'ok'); } }
+  else return;
+  usrPintarFicha();
+});
 
 // Historial de producción (con los filtros de la pantalla) en Excel o PDF.
 document.getElementById('exportCsvBtn').addEventListener('click', async ()=>{
@@ -18050,6 +18136,7 @@ async function switchToArea(area){
 
 async function loadAreaAccessMatrix(){
   const box = document.getElementById('areaAccessMatrix');
+  box.innerHTML = '<div class="empty-note">Los accesos de cada persona ahora se dan en <b>Usuarios</b>, con su cargo (líder o auxiliar).</div>'; return;
   if(AREAS_THIS_LOCATION.length === 0){
     box.innerHTML = '<div class="empty-note">Crea al menos un área para poder asignar accesos.</div>';
     return;
