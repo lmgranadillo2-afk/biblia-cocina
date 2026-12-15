@@ -7861,10 +7861,14 @@ function prenCalcular(d, per){
         const iso = prenSumarDias(lunes, dia - 1), enPeriodo = iso >= d.desde && iso <= d.hasta;
         const x = prenDia(d, p, iso, lunes, dia);
         const det = { iso, dia, tipo: x.tipo, fest: d.festivos[iso] || null, min: 0, extra: 0, noct: 0, x };
+        // v2: el turno de un festivo (o de un domingo, si el domingo tiene recargo) no suma a las 42 h: ese día cuenta 7 h
+        // fijas en la semana y solo es extra lo que pase de 7 h en el mismo día (como el sistema de marcación anterior).
+        const diaFest = reglas !== 1 && (!!d.festivos[iso] || (pDom > 0 && new Date(iso + 'T12:00:00').getDay() === 0));
+        let acumDia = 0;
         if(x.tipo === 'turno'){
           for(const [a, b] of x.tramos){
             for(let m = a; m < b; m++){
-              const extra = acum >= jornada; acum++;
+              const extra = diaFest ? acumDia >= diaPagado : acum >= jornada; acumDia++; if(!diaFest) acum++;
               const isoM = m >= 1440 ? prenSumarDias(iso, Math.floor(m / 1440)) : iso;
               if(isoM < d.desde || isoM > d.hasta) continue;
               const hd = m % 1440, noct = nd > nh ? (hd >= nd || hd < nh) : (hd >= nd && hd < nh);
@@ -7883,8 +7887,7 @@ function prenCalcular(d, per){
         // (descanso: solo el primero de la semana, el descanso obligatorio; festivos y novedades pagadas, todos).
         if(reglas !== 1 && ((x.tipo === 'desc' && !(descUsado++)) || (x.tipo === 'vacio' && d.festivos[iso])
           || (x.tipo === 'nov' && x.nov.tipo !== 'vacante' && !(x.nov.tipo === 'permiso' && x.nov.remunerado === false)))) acum += diaPagado;
-        // Festivo trabajado: el día cuenta al menos 7 h en la semana (el festivo ya es un día pagado).
-        if(reglas !== 1 && x.tipo === 'turno' && d.festivos[iso]){ const trab = x.tramos.reduce((t, [i, f]) => t + f - i, 0); if(trab < diaPagado) acum += diaPagado - trab; }
+        if(diaFest && x.tipo === 'turno') acum += diaPagado;
         if(!enPeriodo) continue;
         if(x.tipo === 'nov'){
           const t = x.nov.tipo;
