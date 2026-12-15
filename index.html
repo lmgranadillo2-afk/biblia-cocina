@@ -7830,8 +7830,15 @@ function prenDia(d, p, iso, lunes, dia){
   return { tipo: 'turno', tramos, a, reg, prog, sinHorario };
 }
 
+// Reglas de liquidación. Una quincena CERRADA se calcula siempre con las reglas con que se cerró
+// (horario_quincenas_cerradas.reglas: las cerradas antes del cambio quedaron en 1), para que no cambie lo ya pagado.
+// Las abiertas (o reabiertas) usan las reglas que definió RRHH el 15 dic 2026 (v2, sql/nomina_reglas_rrhh.sql):
+//   extras por día después de 7 h · incapacidad general 100 % días 1-2, 66,67 % hasta 90, 50 % hasta 180 (EPS)
+//   y 50 % del 181 al 540 (fondo de pensiones) · el compensatorio no da auxilio de transporte.
+function prenReglas(d){ return d && d.cerrada ? (Number(d.cerrada.reglas) || 1) : 2; }
 function prenCalcular(d, per){
-  const jornada = horJornada() * 60;
+  const reglas = prenReglas(d);
+  const jornada = horJornada() * 60, limDia = prenPct('extra_desde_horas_dia', 7) * 60;
   const nd = horMin((HOR.cfg && HOR.cfg.nocturno_desde) || '19:00'), nh = horMin((HOR.cfg && HOR.cfg.nocturno_hasta) || '06:00');
   const pRn = prenPct('recargo_nocturno', 35) / 100, pHed = prenPct('extra_diurna', 25) / 100, pHen = prenPct('extra_nocturna', 75) / 100;
   const pDom = prenPct('recargo_dominical', 0) / 100, pFes = prenPct('recargo_festivo', 90) / 100, horasMes = prenPct('horas_mes', 210) || 210;
@@ -7840,20 +7847,21 @@ function prenCalcular(d, per){
   for(let l = d.lunes1; l <= d.lunesN; l = prenSumarDias(l, 7)) semanas.push(l);
   const personas = HOR.personal.filter(p => p.activo || Object.keys(d.regPor).some(k => k.startsWith(p.id + '|')) || Object.keys(d.asigPor).some(k => k.split('|')[1] === p.id));
   return personas.map(p => {
-    const r = { p, dias: 0, min: { h: 0, ord: 0, rn: 0, hed: 0, hen: 0, dfd: 0, dfn: 0, hedf: 0, henf: 0 }, valor: 0, det: [],
+    const r = { p, reglas, dias: 0, min: { h: 0, ord: 0, rn: 0, hed: 0, hen: 0, dfd: 0, dfn: 0, hedf: 0, henf: 0 }, valor: 0, det: [],
       incap: 0, vac: 0, permR: 0, permN: 0, calam: 0, comp: 0, vacante: 0, falta: 0, tarde: 0, tardeMin: 0, prog: 0, sal: d.salarios[p.id] };
     // Salario fijo (líderes de dirección y confianza): sin horas extra ni recargos; las horas se muestran igual.
     const vhMin = r.sal && !p.salario_fijo ? r.sal / horasMes / 60 : 0;
     for(const lunes of semanas){
       let acum = 0;
       for(let dia = 1; dia <= 7; dia++){
+        let acumDia = 0; // v2: las horas extra se cuentan por día (cada minuto una sola vez)
         const iso = prenSumarDias(lunes, dia - 1), enPeriodo = iso >= d.desde && iso <= d.hasta;
         const x = prenDia(d, p, iso, lunes, dia);
         const det = { iso, dia, tipo: x.tipo, fest: d.festivos[iso] || null, min: 0, extra: 0, noct: 0, x };
         if(x.tipo === 'turno'){
           for(const [a, b] of x.tramos){
             for(let m = a; m < b; m++){
-              const extra = acum >= jornada; acum++;
+              const extra = reglas === 1 ? acum >= jornada : acumDia >= limDia; acum++; acumDia++;
               const isoM = m >= 1440 ? prenSumarDias(iso, Math.floor(m / 1440)) : iso;
               if(isoM < d.desde || isoM > d.hasta) continue;
               const hd = m % 1440, noct = nd > nh ? (hd >= nd || hd < nh) : (hd >= nd && hd < nh);
@@ -7891,20 +7899,27 @@ function prenLiquidar(r){
   const pInc = prenPct('incapacidad_pct', 66.67) / 100, pSal = prenPct('salud_pct', 4) / 100, pPen = prenPct('pension_pct', 4) / 100;
   // Mes comercial de 30: la quincena vale 15 días (también la del 16 al 31 y la de febrero); cada día de ausencia descuenta 1.
   const diasPer = r.det.length || 15;
-  let incEmp = 0, incEps = 0, incArl = 0, vIncEmp = 0, vIncEps = 0, vIncArl = 0;
+  let incEmp = 0, incEps = 0, incArl = 0, incFondo = 0, vIncEmp = 0, vIncEps = 0, vIncArl = 0, vIncFondo = 0;
+  const tope = pct => Math.min(vd, Math.max(vd * pct, smmlv / 30)); // nunca menos del mínimo diario ni más del día completo
   r.det.forEach(x => {
     if(x.tipo !== 'nov' || x.x.nov.tipo !== 'incapacidad') return;
     const n = x.x.nov, dia = Math.round((new Date(x.iso + 'T12:00:00') - new Date(n.desde + 'T12:00:00')) / 864e5) + 1;
     if(n.origen === 'laboral'){ incArl++; vIncArl += vd; return; }
-    const v = Math.min(vd, Math.max(vd * (dia > 90 ? 0.5 : pInc), smmlv / 30));
-    if(dia <= 2){ incEmp++; vIncEmp += v; } else { incEps++; vIncEps += v; }
+    if(r.reglas === 1){
+      const v = tope(dia > 90 ? 0.5 : pInc);
+      if(dia <= 2){ incEmp++; vIncEmp += v; } else { incEps++; vIncEps += v; }
+      return;
+    }
+    if(dia <= 2){ incEmp++; vIncEmp += vd; }
+    else if(dia <= 180){ incEps++; vIncEps += tope(dia <= 90 ? pInc : 0.5); }
+    else { incFondo++; vIncFondo += tope(0.5); }
   });
-  const noPag = r.falta + r.permN + r.vacante, inc = incEmp + incEps + incArl;
+  const noPag = r.falta + r.permN + r.vacante, inc = incEmp + incEps + incArl + incFondo;
   const quince = aus => aus >= diasPer ? 0 : Math.max(0, 15 - aus);
   const diasBas = quince(noPag + inc + r.vac);
-  const basico = vd * diasBas, vac = vd * r.vac, incap = vIncEmp + vIncEps + vIncArl;
+  const basico = vd * diasBas, vac = vd * r.vac, incap = vIncEmp + vIncEps + vIncArl + vIncFondo;
   const recargos = r.p.salario_fijo ? 0 : r.valor;
-  const diasAux = quince(noPag + inc + r.vac + r.permR + r.calam);
+  const diasAux = quince(noPag + inc + r.vac + r.permR + r.calam + (r.reglas === 1 ? 0 : r.comp));
   const auxilio = sal && sal <= 2 * smmlv ? aux / 30 * diasAux : 0;
   const aj = (PREN.datos.ajustes || []).filter(a => a.personal_id === r.p.id);
   const ajDev = aj.filter(a => a.tipo === 'devengado'), ajDed = aj.filter(a => a.tipo === 'deduccion');
@@ -7913,7 +7928,7 @@ function prenLiquidar(r){
   const salud = ibc * pSal, pension = ibc * pPen, fsp = sal >= 4 * smmlv ? ibc * 0.01 : 0;
   const otrasDed = ajDed.reduce((s, a) => s + Number(a.valor), 0);
   const devengado = basico + vac + incap + recargos + auxilio + devSal + devNo, deducido = salud + pension + fsp + otrasDed;
-  return { sal, vd, diasBas, basico, vac, diasVac: r.vac, incap, incEmp, incEps, incArl, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
+  return { sal, vd, diasBas, basico, vac, diasVac: r.vac, incap, incEmp, incEps, incArl, incFondo, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
     devengado, deducido, neto: devengado - deducido, noPag };
 }
 async function prenEmpresa(){
@@ -7945,7 +7960,7 @@ function prenColillaHtml(r, L, emp, per){
     <table><thead><tr><th>Devengado</th><th class="d">Detalle</th><th class="v">Valor</th></tr></thead><tbody>
       ${fila('Salario básico', horNum(L.diasBas) + ' días × ' + $(L.vd), L.basico)}
       ${fila('Vacaciones', horNum(L.diasVac) + ' días', L.vac)}
-      ${fila('Incapacidad', [L.incEmp && L.incEmp + ' d empresa', L.incEps && L.incEps + ' d EPS', L.incArl && L.incArl + ' d ARL'].filter(Boolean).join(' · '), L.incap)}
+      ${fila('Incapacidad', [L.incEmp && L.incEmp + ' d empresa', L.incEps && L.incEps + ' d EPS', L.incArl && L.incArl + ' d ARL', L.incFondo && L.incFondo + ' d fondo de pensiones'].filter(Boolean).join(' · '), L.incap)}
       ${filasHoras}
       ${fila('Auxilio de transporte', horNum(L.diasAux) + ' días', L.auxilio)}
       ${L.ajDev.map(a => fila(escapeHtml(a.concepto), a.salarial ? 'salarial' : 'no salarial', Number(a.valor))).join('')}
@@ -8031,12 +8046,13 @@ function prenRender(){
   const fes = Object.entries(festivos).filter(([f]) => f >= horIso(per.desde) && f <= horIso(per.hasta));
   if(fes.length) avisos.push(['info', `Festivo${fes.length > 1 ? 's' : ''} en la quincena: ${fes.map(([f, n]) => `<b>${HOR_DIAS[(new Date(f + 'T12:00:00').getDay() + 6) % 7].toLowerCase()} ${Number(f.slice(8))}</b> (${escapeHtml(n)})`).join(', ')}.`]);
   if(PREN.pesos){ const sin = res.filter(r => !r.sal && r.min.h); if(sin.length) avisos.push(['warn', `Sin salario cargado: ${sin.map(r => escapeHtml(r.p.nombre)).join(', ')}. Cárgalo abajo en Salarios.`]); }
+  if(prenReglas(PREN.datos) === 1) avisos.push(['info', 'Quincena cerrada antes del cambio de reglas: se liquida como se cerró (extras por semana después de ' + horNum(horJornada()) + ' h, incapacidad y compensatorio como antes). Si se reabre, se recalcula con las reglas actuales.']);
   html += avisos.map(([t, a]) => `<div class="pren-aviso ${t}">${a}</div>`).join('');
   // Totales
   const extras = tot('hed') + tot('hen') + tot('hedf') + tot('henf'), noct = tot('rn') + tot('dfn') + tot('hen') + tot('henf'), domf = tot('dfd') + tot('dfn') + tot('hedf') + tot('henf');
   html += `<div class="pren-totales">
     <div class="pren-tot"><span class="field-label">Horas trabajadas</span><b>${h2(tot('h'))}</b><small>${res.filter(r => r.min.h).length} personas</small></div>
-    <div class="pren-tot"><span class="field-label">Horas extra</span><b>${h2(extras)}</b><small>más de ${horNum(horJornada())} h en la semana</small></div>
+    <div class="pren-tot"><span class="field-label">Horas extra</span><b>${h2(extras)}</b><small>${prenReglas(PREN.datos) === 1 ? 'más de ' + horNum(horJornada()) + ' h en la semana' : 'más de ' + horNum(prenPct('extra_desde_horas_dia', 7)) + ' h en el día'}</small></div>
     <div class="pren-tot"><span class="field-label">Horas nocturnas</span><b>${h2(noct)}</b><small>${horHoraCorta((HOR.cfg && HOR.cfg.nocturno_desde) || '19:00')} a ${horHoraCorta((HOR.cfg && HOR.cfg.nocturno_hasta) || '06:00')}</small></div>
     <div class="pren-tot"><span class="field-label">Dominicales y festivas</span><b>${h2(domf)}</b><small>${prenPct('recargo_dominical', 0) > 0 ? 'domingos y festivos' : 'solo festivos (domingo ordinario)'}</small></div>
     ${PREN.pesos ? `<div class="pren-tot pesos"><span class="field-label">Recargos y extras</span><b>${prenPesos(res.reduce((s, r) => s + r.valor, 0))}</b><small>aparte del salario básico</small></div>
@@ -8085,7 +8101,7 @@ function prenParametrosHtml(){
   const pDom = prenPct('recargo_dominical', 0), pFes = prenPct('recargo_festivo', 90), pRn = prenPct('recargo_nocturno', 35), pHed = prenPct('extra_diurna', 25), pHen = prenPct('extra_nocturna', 75);
   return `<details class="pren-sec"><summary>Parámetros <span class="badge warn">Confírmalos con tu contador</span></summary><div class="pren-cuerpo">
     <div class="pren-params">
-      ${inp('jornada_max', 'Jornada semanal (h): lo que pase es extra', horJornada(), ' min="1" max="60" step="0.5"')}
+      ${inp('extra_desde_horas_dia', 'Horas extra: las que pasen de estas horas en el día', prenPct('extra_desde_horas_dia', 7), ' min="1" max="24" step="0.5"')}
       ${inp('recargo_nocturno', 'Recargo nocturno %', pRn, ' min="0" max="200"')}
       ${inp('extra_diurna', 'Hora extra diurna: recargo %', pHed, ' min="0" max="200"')}
       ${inp('extra_nocturna', 'Hora extra nocturna: recargo %', pHen, ' min="0" max="200"')}
@@ -8096,7 +8112,7 @@ function prenParametrosHtml(){
       ${inp('auxilio_transporte', 'Auxilio de transporte mensual (hasta 2 salarios mínimos)', prenPct('auxilio_transporte', 249095), ' min="0" step="1"')}
       ${inp('salud_pct', 'Salud que paga la persona %', prenPct('salud_pct', 4), ' min="0" max="20" step="0.01"')}
       ${inp('pension_pct', 'Pensión que paga la persona %', prenPct('pension_pct', 4), ' min="0" max="20" step="0.01"')}
-      ${inp('incapacidad_pct', 'Incapacidad general: se paga %', prenPct('incapacidad_pct', 66.67), ' min="0" max="100" step="0.01"')}
+      ${inp('incapacidad_pct', 'Incapacidad general días 3 a 90 (EPS): se paga %', prenPct('incapacidad_pct', 66.67), ' min="0" max="100" step="0.01"')}
     </div>
     <label class="field" style="margin:10px 0 0"><span class="field-label">Nota sobre los domingos</span><input type="text" data-pren-param="nota_dominical" maxlength="300" value="${escapeHtml((HOR.cfg && HOR.cfg.nota_dominical) || '')}"${HOR.editor ? '' : ' disabled'}></label>
     <table class="hor-tabla" style="margin-top:12px"><thead><tr><th>Tipo de hora</th><th class="num">Se paga</th></tr></thead><tbody>
@@ -8107,7 +8123,7 @@ function prenParametrosHtml(){
       <tr><td>Festivo diurna / nocturna</td><td class="num">+${horNum(pFes)} % / +${horNum(pFes + pRn)} %</td></tr>
       <tr><td>Extra en festivo diurna / nocturna</td><td class="num">${horNum(100 + pHed + pFes)} % / ${horNum(100 + pHen + pFes)} %</td></tr>
     </tbody></table>
-    <p class="field-help">Horas extra por semana: las que pasen de ${horNum(horJornada())} h entre lunes y domingo, contadas en el orden en que se trabajaron. El horario nocturno se cambia en Configuración → Reglas.</p>
+    <p class="field-help">Horas extra por día: las que pasen de ${horNum(prenPct('extra_desde_horas_dia', 7))} h trabajadas ese día, contadas en el orden en que se trabajaron; cada hora se cuenta una sola vez. Incapacidad general: días 1 y 2 al 100 % (empresa), 3 a 90 al ${horNum(prenPct('incapacidad_pct', 66.67))} % y 91 a 180 al 50 % (EPS), 181 a 540 al 50 % (fondo de pensiones), nunca menos del mínimo diario; laboral al 100 % (ARL). El compensatorio se paga como día normal, sin auxilio de transporte. Las quincenas cerradas conservan las reglas con que se cerraron. El horario nocturno se cambia en Configuración → Reglas.</p>
   </div></details>`;
 }
 
