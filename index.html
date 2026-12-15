@@ -14639,7 +14639,10 @@ document.getElementById('prodToggleHistView').addEventListener('click', ()=>{
 });
 
 async function loadMyProdHistory(){
-  const { data, error } = await supa.from('productions').select('*').eq('area_id', currentArea.id).eq('created_by', session.user.id).order('created_at', {ascending:false});
+  // El auxiliar ve solo lo suyo; el líder, el de barras, el director y el chef ven todo lo del área.
+  let q = supa.from('productions').select('*').eq('area_id', currentArea.id);
+  if(!profile || profile.cargo === 'auxiliar' || !profile.cargo && profile.role !== 'admin' && !profile.is_super_admin) q = q.eq('created_by', session.user.id);
+  const { data, error } = await q.order('created_at', {ascending:false});
   myProdHistoryCache = error ? [] : (data || []);
   renderMyProdHistory();
 }
