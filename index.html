@@ -7852,7 +7852,7 @@ function prenCalcular(d, per){
   const personas = HOR.personal.filter(p => p.activo || Object.keys(d.regPor).some(k => k.startsWith(p.id + '|')) || Object.keys(d.asigPor).some(k => k.split('|')[1] === p.id));
   return personas.map(p => {
     const r = { p, reglas, dias: 0, min: { h: 0, ord: 0, rn: 0, hed: 0, hen: 0, dfd: 0, dfn: 0, hedf: 0, henf: 0 }, valor: 0, det: [],
-      incap: 0, vac: 0, permR: 0, permN: 0, calam: 0, comp: 0, vacante: 0, falta: 0, tarde: 0, tardeMin: 0, prog: 0, sal: d.salarios[p.id] };
+      incap: 0, vac: 0, permR: 0, permN: 0, calam: 0, comp: 0, vacante: 0, falta: 0, tarde: 0, tardeMin: 0, prog: 0, descPag: 0, sal: d.salarios[p.id] };
     // Salario fijo (líderes de dirección y confianza): sin horas extra ni recargos; las horas se muestran igual.
     const vhMin = r.sal && !p.salario_fijo ? r.sal / horasMes / 60 : 0;
     for(const lunes of semanas){
@@ -7895,6 +7895,8 @@ function prenCalcular(d, per){
           else if(t === 'permiso'){ if(x.nov.remunerado === false) r.permN++; else r.permR++; }
         }
         if(x.tipo === 'falta') r.falta++;
+        // Días pagados sin trabajar (descanso, o festivo sin turno): con pago por horas valen 7 h cada uno.
+        if(x.tipo === 'desc' || (x.tipo === 'vacio' && d.festivos[iso])) r.descPag++;
         r.det.push(det);
       }
     }
@@ -7930,7 +7932,12 @@ function prenLiquidar(r){
   const quince = aus => aus >= diasPer ? 0 : Math.max(0, 15 - aus);
   const diasBas = quince(noPag + inc + r.vac);
   const prom = r.vac && r.reglas !== 1 ? prenPromedioVac(r) : { dia: vd, quincenas: 0 };
-  const basico = vd * diasBas, vac = prom.dia * r.vac, vacProm = (prom.dia - vd) * r.vac, incap = vIncEmp + vIncEps + vIncArl + vIncFondo;
+  // v2: se pagan solo las horas trabajadas (sin las extra, que van en recargos con su hora completa) más 7 h por cada
+  // descanso, festivo sin turno, permiso remunerado, calamidad o compensatorio, al valor hora (salario ÷ 210), como el
+  // sistema de nómina anterior. Salario fijo (dirección y confianza) y quincenas cerradas con reglas 1: 15 días fijos.
+  const porHoras = r.reglas !== 1 && !r.p.salario_fijo, vh = sal / (prenPct('horas_mes', 210) || 210), hDia = horJornada() / 6;
+  const hTrab = (r.min.ord + r.min.rn + r.min.dfd + r.min.dfn) / 60, hPag = hDia * ((r.descPag || 0) + r.permR + r.calam + r.comp);
+  const basico = porHoras ? vh * (hTrab + hPag) : vd * diasBas, vac = prom.dia * r.vac, vacProm = (prom.dia - vd) * r.vac, incap = vIncEmp + vIncEps + vIncArl + vIncFondo;
   const recargos = r.p.salario_fijo ? 0 : r.valor;
   const diasAux = quince(noPag + inc + r.vac + r.permR + r.calam + (r.reglas === 1 ? 0 : r.comp));
   const auxilio = sal && sal <= 2 * smmlv ? aux / 30 * diasAux : 0;
@@ -7941,7 +7948,7 @@ function prenLiquidar(r){
   const salud = ibc * pSal, pension = ibc * pPen, fsp = sal >= 4 * smmlv ? ibc * 0.01 : 0;
   const otrasDed = ajDed.reduce((s, a) => s + Number(a.valor), 0);
   const devengado = basico + vac + incap + recargos + auxilio + devSal + devNo, deducido = salud + pension + fsp + otrasDed;
-  return { sal, vd, diasBas, basico, vac, vacProm, vacDia: prom.dia, vacQuin: prom.quincenas, smmlv, aux, diasVac: r.vac, incap, incEmp, incEps, incArl, incFondo, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
+  return { sal, vd, diasBas, porHoras, vh, hTrab, hPag, basico, vac, vacProm, vacDia: prom.dia, vacQuin: prom.quincenas, smmlv, aux, diasVac: r.vac, incap, incEmp, incEps, incArl, incFondo, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
     devengado, deducido, neto: devengado - deducido, noPag };
 }
 async function prenEmpresa(){
@@ -7969,9 +7976,9 @@ function prenColillaHtml(r, L, emp, per){
     <header><div><b>${escapeHtml(emp.razon)}</b><br>NIT ${escapeHtml(emp.nit || '—')}${emp.dir ? ' · ' + escapeHtml(emp.dir) : ''}</div><div class="t"><b>Comprobante de pago</b><br>Quincena ${escapeHtml(prenTextoPeriodo(per))}</div></header>
     <div class="pers"><div><span>Nombre</span><b>${escapeHtml(r.p.nombre)}</b></div><div><span>Cédula</span><b>${escapeHtml(r.p.documento || '—')}</b></div>
       <div><span>Cargo</span><b>${escapeHtml(r.p.cargo || '—')}</b></div><div><span>Punto · área</span><b>${escapeHtml(emp.punto + ' · ' + emp.areaNombre)}</b></div>
-      <div><span>Salario mensual</span><b>${$(L.sal)}</b></div><div><span>Días pagados</span><b>${horNum(L.diasBas)}${L.diasVac ? ' + ' + horNum(L.diasVac) + ' vac.' : ''}</b></div></div>
+      <div><span>Salario mensual</span><b>${$(L.sal)}</b></div><div><span>${L.porHoras ? 'Horas pagadas' : 'Días pagados'}</span><b>${L.porHoras ? horNum(Math.round((L.hTrab + L.hPag) * 100) / 100) + ' h' : horNum(L.diasBas)}${L.diasVac ? ' + ' + horNum(L.diasVac) + ' vac.' : ''}</b></div></div>
     <table><thead><tr><th>Devengado</th><th class="d">Detalle</th><th class="v">Valor</th></tr></thead><tbody>
-      ${fila('Salario básico', horNum(L.diasBas) + ' días × ' + $(L.vd), L.basico)}
+      ${fila('Salario básico', L.porHoras ? horNum(Math.round(L.hTrab * 100) / 100) + ' h trabajadas + ' + horNum(Math.round(L.hPag * 100) / 100) + ' h de descansos y días pagados × ' + $(L.vh) : horNum(L.diasBas) + ' días × ' + $(L.vd), L.basico)}
       ${fila('Vacaciones', horNum(L.diasVac) + ' días' + (L.vacQuin ? ' × ' + $(L.vacDia) + ' (promedio diario de lo devengado en ' + L.vacQuin + ' quincena' + (L.vacQuin > 1 ? 's' : '') + ')' : ' × ' + $(L.vd)), L.vac)}
       ${fila('Incapacidad', [L.incEmp && L.incEmp + ' d empresa', L.incEps && L.incEps + ' d EPS', L.incArl && L.incArl + ' d ARL', L.incFondo && L.incFondo + ' d fondo de pensiones'].filter(Boolean).join(' · '), L.incap)}
       ${filasHoras}
@@ -8068,7 +8075,7 @@ function prenLiquidacionHtml(r){
   const L = prenLiquidar(r), $ = prenPesos;
   const li = (n, v, menos) => v ? `<li><span>${n}</span><b>${menos ? '− ' : ''}${$(v)}</b></li>` : '';
   return `<div class="pren-liq"><div class="pren-liq-col"><b class="pren-liq-tit">Liquidación de la quincena</b><ul>
-      ${li('Básico · ' + horNum(L.diasBas) + ' días', L.basico)}${li('Vacaciones', L.vac)}${li('Incapacidad', L.incap)}${li('Recargos y extras', L.recargos)}${li('Auxilio de transporte', L.auxilio)}
+      ${li('Básico · ' + (L.porHoras ? horNum(Math.round((L.hTrab + L.hPag) * 100) / 100) + ' h' : horNum(L.diasBas) + ' días'), L.basico)}${li('Vacaciones', L.vac)}${li('Incapacidad', L.incap)}${li('Recargos y extras', L.recargos)}${li('Auxilio de transporte', L.auxilio)}
       ${L.ajDev.map(a => li(escapeHtml(a.concepto), Number(a.valor))).join('')}
       ${li('Salud', L.salud, 1)}${li('Pensión', L.pension, 1)}${li('Fondo de solidaridad', L.fsp, 1)}${L.ajDed.map(a => li(escapeHtml(a.concepto), Number(a.valor), 1)).join('')}
       <li class="neto"><span>Neto a pagar</span><b>${$(L.neto)}</b></li></ul>
