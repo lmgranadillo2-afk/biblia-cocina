@@ -2408,7 +2408,7 @@ nav.tabs button{position:relative;}
             <label for="facHasta">hasta</label><input type="date" id="facHasta" aria-label="Fecha de factura hasta">
             <button type="button" class="btn btn-ghost btn-small" id="facRangoQuitar" hidden>Quitar fechas</button>
           </span>
-          <select id="facFiltroEstado" aria-label="Filtrar por estado"><option value="">Todas</option><option value="sin">Sin recibir (solo en el correo)</option><option value="rec">Recibidas en el punto</option><option value="desc">Descargadas</option><option value="nodesc">Sin descargar</option></select>
+          <select id="facFiltroEstado" aria-label="Filtrar por estado"><option value="">Por descargar</option><option value="desc">Descargadas</option><option value="sin">Sin recibir (solo en el correo)</option><option value="rec">Recibidas en el punto (todas)</option></select>
           <label id="facSoloNovLbl" style="display:flex; gap:6px; align-items:center; font-size:13px;"><input type="checkbox" id="facSoloNov"> Solo con novedades abiertas</label>
           <select id="facFiltroPunto"><option value="">Todos los puntos</option></select>
         </div>
@@ -4538,7 +4538,9 @@ async function facMarcarDescargada(f){
   const cambios = { descargada_at: new Date().toISOString(), descargada_por: session.user.id, descargada_por_nombre: profile.name || session.user.email };
   const { error } = await supa.from('facturas').update(cambios).eq('id', f.id);
   if(error){ console.warn('No se marcó la factura como descargada:', error.message); return; }
+  const nueva = !f.descargada_at;
   Object.assign(f, cambios);
+  if(nueva && document.getElementById('facFiltroEstado') && !document.getElementById('facFiltroEstado').value) showToast('Descargada: pasó a «Descargadas»', 'ok');
   if(document.getElementById('facLista')) facturasPintarLista();
 }
 function facVisorCerrar(){
@@ -4927,13 +4929,16 @@ function facturasPintarLista(){
   const estadoFiltro = document.getElementById('facFiltroEstado').value;
   if(estadoFiltro === 'sin'){ const h = facCorreoPendHtml(); wrap.innerHTML = h || '<div class="empty-list">No hay facturas sin recibir: todo lo que llegó al correo ya lo recibió el punto.</div>'; facCorreoPendBind(wrap); return; }
   const pendHtml = estadoFiltro ? () => '' : facCorreoPendHtml;
+  // Las descargadas salen de la vista principal y quedan aparte en «Descargadas»; los nombres llevan cuántas hay.
+  const sel = document.getElementById('facFiltroEstado'), nDesc = FACTURAS_LISTA.filter(f => f.descargada_at).length;
+  sel.options[0].textContent = 'Por descargar (' + (FACTURAS_LISTA.length - nDesc) + ')'; sel.options[1].textContent = 'Descargadas (' + nDesc + ')';
   if(FACTURAS_LISTA.length === 0){ wrap.innerHTML = pendHtml() + '<div class="empty-list">Todavía no hay facturas registradas.</div>'; facCorreoPendBind(wrap); return; }
   const abiertas = f => (f.facturas_novedades || []).filter(n => n.estado === 'abierta').length;
   const soloNov = document.getElementById('facSoloNov').checked;
   let lista = soloNov ? FACTURAS_LISTA.filter(f => abiertas(f) > 0) : FACTURAS_LISTA;
   if(estadoFiltro === 'desc') lista = lista.filter(f => f.descargada_at);
-  if(estadoFiltro === 'nodesc') lista = lista.filter(f => !f.descargada_at);
-  if(lista.length === 0){ wrap.innerHTML = '<div class="empty-list">' + (estadoFiltro === 'desc' ? 'No hay facturas descargadas.' : estadoFiltro === 'nodesc' ? 'No hay facturas sin descargar.' : 'No hay facturas con novedades abiertas.') + '</div>'; return; }
+  if(!estadoFiltro) lista = lista.filter(f => !f.descargada_at);
+  if(lista.length === 0){ wrap.innerHTML = pendHtml() + '<div class="empty-list">' + (estadoFiltro === 'desc' ? 'No hay facturas descargadas.' : !estadoFiltro && !soloNov ? 'No hay facturas por descargar: todo lo recibido ya se descargó. Las descargadas están en «Descargadas».' : 'No hay facturas con novedades abiertas.') + '</div>'; facCorreoPendBind(wrap); return; }
   wrap.innerHTML = pendHtml() + lista.map(f => `
     <div class="kanban-card" style="margin-bottom:8px;">
       <div class="kc-head"><span class="kc-code">${f.proveedor ? escapeHtml(f.proveedor) : 'Sin proveedor'}</span><span class="badge info">${fmtMoney(f.monto) || 'sin monto'}</span></div>
