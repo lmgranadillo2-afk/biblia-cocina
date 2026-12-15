@@ -7768,8 +7768,8 @@ function prenLiquidar(r){
   const sal = Number(r.sal) || 0, vd = sal / 30;
   const smmlv = prenPct('smmlv', 1750905), aux = prenPct('auxilio_transporte', 249095);
   const pInc = prenPct('incapacidad_pct', 66.67) / 100, pSal = prenPct('salud_pct', 4) / 100, pPen = prenPct('pension_pct', 4) / 100;
-  // Los días del periodo (16 en meses de 31, 13 o 14 en febrero) se llevan a 15.
-  const diasPer = r.det.length || 15, escala = 15 / diasPer;
+  // Mes comercial de 30: la quincena vale 15 días (también la del 16 al 31 y la de febrero); cada día de ausencia descuenta 1.
+  const diasPer = r.det.length || 15;
   let incEmp = 0, incEps = 0, incArl = 0, vIncEmp = 0, vIncEps = 0, vIncArl = 0;
   r.det.forEach(x => {
     if(x.tipo !== 'nov' || x.x.nov.tipo !== 'incapacidad') return;
@@ -7779,11 +7779,11 @@ function prenLiquidar(r){
     if(dia <= 2){ incEmp++; vIncEmp += v; } else { incEps++; vIncEps += v; }
   });
   const noPag = r.falta + r.permN + r.vacante, inc = incEmp + incEps + incArl;
-  const dPag = d => Math.round(d * escala * 100) / 100;
-  const diasBas = Math.max(0, dPag(diasPer - noPag - inc - r.vac));
-  const basico = vd * diasBas, vac = vd * dPag(r.vac), incap = (vIncEmp + vIncEps + vIncArl) * escala;
+  const quince = aus => aus >= diasPer ? 0 : Math.max(0, 15 - aus);
+  const diasBas = quince(noPag + inc + r.vac);
+  const basico = vd * diasBas, vac = vd * r.vac, incap = vIncEmp + vIncEps + vIncArl;
   const recargos = r.p.salario_fijo ? 0 : r.valor;
-  const diasAux = Math.max(0, dPag(diasPer - noPag - inc - r.vac - r.permR - r.calam));
+  const diasAux = quince(noPag + inc + r.vac + r.permR + r.calam);
   const auxilio = sal && sal <= 2 * smmlv ? aux / 30 * diasAux : 0;
   const aj = (PREN.datos.ajustes || []).filter(a => a.personal_id === r.p.id);
   const ajDev = aj.filter(a => a.tipo === 'devengado'), ajDed = aj.filter(a => a.tipo === 'deduccion');
@@ -7792,7 +7792,7 @@ function prenLiquidar(r){
   const salud = ibc * pSal, pension = ibc * pPen, fsp = sal >= 4 * smmlv ? ibc * 0.01 : 0;
   const otrasDed = ajDed.reduce((s, a) => s + Number(a.valor), 0);
   const devengado = basico + vac + incap + recargos + auxilio + devSal + devNo, deducido = salud + pension + fsp + otrasDed;
-  return { sal, vd, diasBas, basico, vac, diasVac: dPag(r.vac), incap, incEmp, incEps, incArl, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
+  return { sal, vd, diasBas, basico, vac, diasVac: r.vac, incap, incEmp, incEps, incArl, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
     devengado, deducido, neto: devengado - deducido, noPag };
 }
 async function prenEmpresa(){
