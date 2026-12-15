@@ -3522,12 +3522,14 @@ async function superAdminEnterLocation(locId){
 }
 
 function esRrhh(){ return !!(profile && profile.es_rrhh && !profile.is_super_admin); }
-function esFacturas(){ return !!(profile && profile.es_facturas && !profile.is_super_admin); }
+// Los extras Facturas e Informes suman a un cargo de operación (líder, barras…); solo sin cargo de operación son un perfil aparte.
+function conCargoOperativo(){ return !!(profile && ['director', 'lider', 'auxiliar', 'barras', 'chef'].includes(profile.cargo)); }
+function esFacturas(){ return !!(profile && profile.es_facturas && !profile.is_super_admin && !conCargoOperativo()); }
 // Mercadeo: rol global (sql/mercadeo_presupuesto.sql). Solo ve la pestaña Mercadeo, sin accesos por punto.
 function esMercadeo(){ return !!(profile && profile.es_mercadeo && !profile.is_super_admin); }
 function puedeMercadeo(){ return !!(profile && (profile.is_super_admin || profile.es_mercadeo)); }
 // Informes: rol global de solo lectura (sql/informes_perfil.sql). Solo ve la pestaña Informes.
-function esInformes(){ return !!(profile && profile.es_informes && !profile.is_super_admin); }
+function esInformes(){ return !!(profile && profile.es_informes && !profile.is_super_admin && !conCargoOperativo()); }
 function puedeInformes(){ return !!(profile && (profile.is_super_admin || profile.es_informes)); }
 // Shows: programación de shows de Cantina Dos Santos (sql/shows.sql). profiles.es_shows (gerencia@) y super admin.
 function puedeShows(){ return !!(profile && (profile.is_super_admin || profile.es_shows)); }
@@ -3755,9 +3757,9 @@ document.getElementById('vinNuevaBtn').addEventListener('click', async () => { a
 /* ---------- Facturas ---------- */
 let FAC_AREAS_PUNTO = {}, FAC_PROVEEDORES_PUNTO = {}, FAC_FOTO = null, FAC_FOTO_SEQ = 0, FAC_PEDIDO_ELEGIDO = null, FACTURAS_LISTA = [];
 
-function facturasModoGlobal(){ return esFacturas(); }
+function facturasModoGlobal(){ return !!(profile && profile.es_facturas && !profile.is_super_admin); }
 // Áreas (Cocina, Barra…) sin ser admin ni Facturas: solo suben la factura y dicen si faltó algo.
-function facModoSimple(){ return !!(profile && !profile.is_super_admin && !esFacturas() && !isAdminRole()); }
+function facModoSimple(){ return !!(profile && !profile.is_super_admin && !facturasModoGlobal() && !isAdminRole()); }
 const FAC_SIMPLE = { estado: 'nada', falto: false, guardando: false, buscado: false };
 function facSimplePintar(){
   const box = document.getElementById('facSimple');
@@ -4713,7 +4715,7 @@ function facturasPintarListaSimple(wrap){
 /* ---------- Novedades de la factura: faltó producto / devolución (sql/facturas_novedades.sql) ---------- */
 const FAC_NOV_TIPOS = { falto: 'Faltó producto', devolucion: 'Devolución' };
 const FAC_NOV = { f: null, nueva: false, items: [], prods: {} };
-function facNovPuedeResolver(){ return !!(profile && (profile.is_super_admin || esFacturas() || isAdminRole())); }
+function facNovPuedeResolver(){ return !!(profile && (profile.is_super_admin || facturasModoGlobal() || isAdminRole())); }
 function facNovCerrar(){ const m = document.getElementById('facNov'); if(m) m.classList.remove('open'); FAC_NOV.f = null; }
 async function facNovAbrir(f, nueva, prodsCorreo){
   let m = document.getElementById('facNov');
@@ -5055,7 +5057,7 @@ function modulosConEventos(m){ return m.includes('costeo') && !m.includes('event
 function usuarioPuedeModulo(m){ const p = profile && profile.modulos_permitidos; return !Array.isArray(p) || p.includes(m) || (m === 'eventos' && p.includes('costeo')); }
 function applyAreaModuleVisibility(modulesArea){
   modulesArea = modulosConEventos(modulesArea || []);
-  const modules = modulesArea.filter(usuarioPuedeModulo);
+  const modules = modulesArea.filter(usuarioPuedeModulo).concat(profile && profile.es_facturas ? ['facturas'] : []);
   const mb = document.getElementById('marcacionBtn');
   if(mb) mb.hidden = !modulesArea.includes('horarios') || !usuarioPuedeModulo('marcacion') || esRrhh();
   MODULE_TABS.forEach(m=>{
