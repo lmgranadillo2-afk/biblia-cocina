@@ -7963,13 +7963,17 @@ function prenColillaHtml(r, L, emp, per){
   const fila = (c, det, v) => v ? `<tr><td>${c}</td><td class="d">${det || ''}</td><td class="v">${$(v)}</td></tr>` : '';
   const pRn = prenPct('recargo_nocturno', 35), pFes = prenPct('recargo_festivo', 90), pDom = prenPct('recargo_dominical', 0), pHed = prenPct('extra_diurna', 25), pHen = prenPct('extra_nocturna', 75);
   const pE = Math.max(pFes, pDom);
-  const horas = r.p.salario_fijo ? [] : [['rn', 'Recargo nocturno', pRn], ['dfd', 'Dominical o festiva diurna', pE], ['dfn', 'Dominical o festiva nocturna', pE + pRn],
-    ['hed', 'Hora extra diurna', 100 + pHed], ['hen', 'Hora extra nocturna', 100 + pHen], ['hedf', 'Extra dominical o festiva diurna', 100 + pHed + pE], ['henf', 'Extra dominical o festiva nocturna', 100 + pHen + pE]]
+  // Pago por horas: cada tipo de hora con su valor completo (100 %, 135 %, 190 %, 225 %…) y los descansos aparte, como la nómina anterior.
+  const horas = r.p.salario_fijo ? [] : (L.porHoras ? [['ord', 'Hora diurna', 100], ['rn', 'Hora nocturna', 100 + pRn], ['dfd', 'Hora dominical o festiva diurna', 100 + pE], ['dfn', 'Hora dominical o festiva nocturna', 100 + pE + pRn]]
+    : [['rn', 'Recargo nocturno', pRn], ['dfd', 'Dominical o festiva diurna', pE], ['dfn', 'Dominical o festiva nocturna', pE + pRn]]).concat([
+    ['hed', 'Hora extra diurna', 100 + pHed], ['hen', 'Hora extra nocturna', 100 + pHen], ['hedf', 'Extra dominical o festiva diurna', 100 + pHed + pE], ['henf', 'Extra dominical o festiva nocturna', 100 + pHen + pE]])
     .filter(([k]) => r.min[k]);
   // Cada tipo de hora con su valor; el último absorbe el redondeo para que el total sea igual al de la pre-nómina.
-  let resto = L.recargos;
+  const vDesc = L.porHoras ? hora * L.hPag : 0;
+  let resto = L.recargos + (L.porHoras ? L.basico - vDesc : 0);
   const filasHoras = horas.map(([k, n, p], i) => { const v = i === horas.length - 1 ? resto : hora * r.min[k] / 60 * p / 100; resto -= v;
-    return fila(n, h(r.min[k]) + ' h × ' + horNum(p) + ' % de ' + $(hora), v); }).join('');
+    return fila(n, h(r.min[k]) + ' h × ' + horNum(p) + ' % de ' + $(hora), v); }).join('')
+    + (L.porHoras ? fila('Descansos y días pagados', horNum(Math.round(L.hPag * 100) / 100) + ' h × 100 % de ' + $(hora), vDesc) : '');
   const nov = [r.incap && `${r.incap} d incapacidad`, r.vac && `${r.vac} d vacaciones`, r.permR && `${r.permR} d permiso remunerado`, r.permN && `${r.permN} d permiso no remunerado`,
     r.calam && `${r.calam} d calamidad`, r.comp && `${r.comp} d compensatorio`, r.falta && `${r.falta} falta${r.falta > 1 ? 's' : ''}`, r.vacante && `${r.vacante} d sin contrato`].filter(Boolean).join(' · ');
   return `<section class="col">
@@ -7978,7 +7982,7 @@ function prenColillaHtml(r, L, emp, per){
       <div><span>Cargo</span><b>${escapeHtml(r.p.cargo || '—')}</b></div><div><span>Punto · área</span><b>${escapeHtml(emp.punto + ' · ' + emp.areaNombre)}</b></div>
       <div><span>Salario mensual</span><b>${$(L.sal)}</b></div><div><span>${L.porHoras ? 'Horas pagadas' : 'Días pagados'}</span><b>${L.porHoras ? horNum(Math.round((L.hTrab + L.hPag) * 100) / 100) + ' h' : horNum(L.diasBas)}${L.diasVac ? ' + ' + horNum(L.diasVac) + ' vac.' : ''}</b></div></div>
     <table><thead><tr><th>Devengado</th><th class="d">Detalle</th><th class="v">Valor</th></tr></thead><tbody>
-      ${fila('Salario básico', L.porHoras ? horNum(Math.round(L.hTrab * 100) / 100) + ' h trabajadas + ' + horNum(Math.round(L.hPag * 100) / 100) + ' h de descansos y días pagados × ' + $(L.vh) : horNum(L.diasBas) + ' días × ' + $(L.vd), L.basico)}
+      ${L.porHoras ? '' : fila('Salario básico', horNum(L.diasBas) + ' días × ' + $(L.vd), L.basico)}
       ${fila('Vacaciones', horNum(L.diasVac) + ' días' + (L.vacQuin ? ' × ' + $(L.vacDia) + ' (promedio diario de lo devengado en ' + L.vacQuin + ' quincena' + (L.vacQuin > 1 ? 's' : '') + ')' : ' × ' + $(L.vd)), L.vac)}
       ${fila('Incapacidad', [L.incEmp && L.incEmp + ' d empresa', L.incEps && L.incEps + ' d EPS', L.incArl && L.incArl + ' d ARL', L.incFondo && L.incFondo + ' d fondo de pensiones'].filter(Boolean).join(' · '), L.incap)}
       ${filasHoras}
