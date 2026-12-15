@@ -1181,6 +1181,16 @@ nav.tabs button{position:relative;}
 /* Vista simple de Facturas para las áreas (Cocina, Barra…): subir la foto y decir si faltó algo. */
 .fac-simple #facIntro, .fac-simple #facContextoFijo, .fac-simple #facFotoIA, .fac-simple #facQrInfo, .fac-simple #facCorreoMatch,
 .fac-simple #facCampos, .fac-simple #facSoloNovLbl, .fac-simple #facArchivoBtn, .fac-simple #facFiltroEstado, .fac-simple #facRango{display:none !important;}
+/* Todos suben con la cámara; el admin abre "Corregir datos" o "Asociar a un pedido / nota" solo si hace falta. */
+.fac-camara #facIntro, .fac-camara #facArchivoBtn, .fac-camara #facGuardar, .fac-camara #facFotoIA, .fac-camara #facQrInfo, .fac-camara #facCorreoMatch{display:none !important;}
+.fac-camara #facCampos > *{display:none;}
+.fac-camara.fac-corregir #facCampos > :not(#facDetalles):not(#facGuardar):not(datalist){display:block;}
+.fac-camara.fac-corregir #facCampos > div[style*="flex"]{display:flex;}
+.fac-camara.fac-corregir #facFotoIA[style*="block"], .fac-camara.fac-corregir #facQrInfo[style*="block"], .fac-camara.fac-corregir #facCorreoMatch[style*="block"]{display:block !important;}
+.fac-camara.fac-pedido #facCampos > #facDetalles{display:block;}
+.fac-s-mas{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid var(--border);}
+.fac-camara #facFotoBtn{min-height:110px; flex-direction:column; gap:2px; font-size:18px; border-radius:16px;}
+.fac-camara #facFotoBtn small{font-size:14px; font-weight:500; opacity:.85;}
 .fac-simple #facFotoBtn{min-height:110px; flex-direction:column; gap:2px; font-size:18px; border-radius:16px;}
 .fac-simple #facFotoBtn small{font-size:14px; font-weight:500; opacity:.85;}
 .fac-simple #facFotoPrevia img{max-width:110px !important;}
@@ -2333,6 +2343,8 @@ nav.tabs button{position:relative;}
 
       <div class="field" style="max-width:560px;">
         <div id="facContextoFijo" class="empty-note" style="display:none; margin-bottom:8px;"></div>
+        <select id="facPunto"><option value="">Elegí el punto...</option></select>
+        <select id="facArea" style="margin:8px 0 10px;" disabled><option value="">Elegí primero el punto...</option></select>
         <div class="fac-foto-btns">
           <label class="btn btn-accent btn-block btn-lg" for="facFoto" id="facFotoBtn">Tomar foto de la factura</label>
           <label class="btn btn-ghost btn-small" for="facArchivo" id="facArchivoBtn">o subir foto / PDF</label>
@@ -2347,8 +2359,6 @@ nav.tabs button{position:relative;}
         <div id="facSimple" class="fac-s-card" hidden aria-live="polite"></div>
         <div id="facCampos">
         <label class="field-label" style="margin-top:14px;">Datos de la factura</label>
-        <select id="facPunto"><option value="">Elegí el punto...</option></select>
-        <select id="facArea" style="margin-top:8px;" disabled><option value="">Elegí primero el punto...</option></select>
         <datalist id="facProveedoresLst"></datalist>
         <input type="text" id="facProveedor" list="facProveedoresLst" placeholder="Proveedor" aria-label="Proveedor" style="margin-top:8px;">
         <div style="display:flex; gap:8px; margin-top:8px;">
@@ -3633,7 +3643,8 @@ function facModoSimple(){ return !!(profile && !profile.is_super_admin && !esFac
 const FAC_SIMPLE = { estado: 'nada', falto: false, guardando: false, buscado: false };
 function facSimplePintar(){
   const box = document.getElementById('facSimple');
-  if(!facModoSimple() || !FAC_FOTO){ box.hidden = true; box.innerHTML = ''; return; }
+  const vista = document.getElementById('view-facturas');
+  if(!FAC_FOTO){ box.hidden = true; box.innerHTML = ''; vista.classList.remove('fac-corregir', 'fac-pedido'); return; }
   box.hidden = false;
   if(FAC_SIMPLE.estado === 'leyendo'){ box.innerHTML = '<b>Leyendo la factura…</b><div class="field-help" style="margin-top:4px;">Un momento.</div>'; return; }
   const v = id => document.getElementById(id).value.trim();
@@ -3647,19 +3658,33 @@ function facSimplePintar(){
       <dt>Proveedor</dt><dd>${prov ? escapeHtml(prov) : '<input type="text" id="facSProv" list="facProveedoresLst" placeholder="¿De quién es?" aria-label="Proveedor">'}</dd>
       ${num ? `<dt>Factura</dt><dd>${escapeHtml(num)}</dd>` : ''}
       <dt>Total</dt><dd>${monto ? escapeHtml(fmtMoney(parseFloat(monto))) : '<input type="number" id="facSMonto" inputmode="numeric" placeholder="$" aria-label="Total de la factura">'}</dd>
-      <dt>Área</dt><dd>${escapeHtml(currentArea ? currentArea.name : '')}</dd>
+      <dt>Área</dt><dd>${escapeHtml(facAreaTexto())}</dd>
     </dl>
     ${FAC_CORREO_MATCH ? '<div class="fac-s-ok">✓ Coincide con la factura del correo</div>'
       : FAC_SIMPLE.buscado ? '<div class="fac-s-warn">Aún no llega al correo. Se une sola cuando llegue.</div>' : ''}
     <div class="fac-s-preg">¿Llegó todo el pedido?</div>
     <div class="fac-s-btns"><button type="button" class="btn fac-s-si" data-fac-s="si" ${g}>${FAC_SIMPLE.guardando && !FAC_SIMPLE.falto ? 'Guardando…' : 'Sí, completo'}</button>
-      <button type="button" class="btn btn-secondary" data-fac-s="falta" ${g}>${FAC_SIMPLE.guardando && FAC_SIMPLE.falto ? 'Guardando…' : 'Faltó algo'}</button></div>`;
+      <button type="button" class="btn btn-secondary" data-fac-s="falta" ${g}>${FAC_SIMPLE.guardando && FAC_SIMPLE.falto ? 'Guardando…' : 'Faltó algo'}</button></div>
+    ${facModoSimple() ? '' : `<div class="fac-s-mas">
+      <button type="button" class="btn btn-ghost btn-small" data-fac-ver="fac-corregir" aria-expanded="${vista.classList.contains('fac-corregir')}">${vista.classList.contains('fac-corregir') ? 'Ocultar datos' : 'Corregir datos'}</button>
+      <button type="button" class="btn btn-ghost btn-small" data-fac-ver="fac-pedido" aria-expanded="${vista.classList.contains('fac-pedido')}">${FAC_PEDIDO_ELEGIDO ? 'Pedido ' + escapeHtml(FAC_PEDIDO_ELEGIDO.codigo) : 'Asociar a un pedido / nota'}</button></div>`}`;
 }
+function facAreaTexto(){
+  if(!facturasModoGlobal()) return currentArea ? currentArea.name : '';
+  const p = document.getElementById('facPunto'), a = document.getElementById('facArea');
+  return a.value ? (p.options[p.selectedIndex] || {}).text + ' · ' + (a.options[a.selectedIndex] || {}).text : 'Elige punto y área arriba';
+}
+document.getElementById('facCampos').addEventListener('input', () => { if(FAC_FOTO) facSimplePintar(); });
+['facPunto', 'facArea'].forEach(id => document.getElementById(id).addEventListener('change', () => setTimeout(facSimplePintar, 0)));
 document.getElementById('facSimple').addEventListener('input', e => {
   if(e.target.id === 'facSProv') document.getElementById('facProveedor').value = e.target.value;
   if(e.target.id === 'facSMonto') document.getElementById('facMonto').value = e.target.value;
 });
 document.getElementById('facSimple').addEventListener('click', e => {
+  const ver = e.target.closest('[data-fac-ver]');
+  if(ver){ const v = document.getElementById('view-facturas'), c = ver.dataset.facVer, on = v.classList.toggle(c);
+    if(c === 'fac-pedido') document.getElementById('facDetalles').open = on;
+    facSimplePintar(); if(on) (c === 'fac-pedido' ? document.getElementById('facPedidoBuscar') : document.getElementById('facProveedor')).focus(); return; }
   const b = e.target.closest('[data-fac-s]'); if(!b || FAC_SIMPLE.guardando) return;
   if(!document.getElementById('facProveedor').value.trim()){ showToast('Escribe de qué proveedor es', 'warn'); const i = document.getElementById('facSProv'); if(i) i.focus(); return; }
   FAC_SIMPLE.falto = b.dataset.facS === 'falta';
@@ -3675,7 +3700,8 @@ function facturasAlEntrar(){
   facturasFechaHoy();
   const simple = facModoSimple();
   document.getElementById('view-facturas').classList.toggle('fac-simple', simple);
-  document.getElementById('facFotoBtn').innerHTML = simple ? 'Subir factura<small>Tómale una foto</small>' : 'Tomar foto de la factura';
+  document.getElementById('view-facturas').classList.add('fac-camara');
+  document.getElementById('facFotoBtn').innerHTML = 'Subir factura<small>Tómale una foto</small>';
   document.getElementById('facListaTit').textContent = simple ? 'Facturas de ' + (currentArea ? currentArea.name : 'tu área') : 'Facturas registradas';
   facSimplePintar();
   const global = facturasModoGlobal();
@@ -4274,8 +4300,8 @@ document.getElementById('facGuardar').addEventListener('click', async () => {
   };
 
   const btn = document.getElementById('facGuardar'); btn.disabled = true; btn.textContent = 'Guardando...';
-  const simple = facModoSimple(), prodsCorreo = FAC_CORREO_MATCH && Array.isArray(FAC_CORREO_MATCH.productos) ? FAC_CORREO_MATCH.productos : [];
-  if(simple){ FAC_SIMPLE.guardando = true; facSimplePintar(); }
+  const prodsCorreo = FAC_CORREO_MATCH && Array.isArray(FAC_CORREO_MATCH.productos) ? FAC_CORREO_MATCH.productos : [];
+  FAC_SIMPLE.guardando = true; facSimplePintar();
   try {
     let blob = FAC_FOTO, tipo = FAC_FOTO.type, ext = (FAC_FOTO.name.split('.').pop() || 'jpg').toLowerCase();
     if(/^image\//.test(FAC_FOTO.type)){
@@ -4297,14 +4323,9 @@ document.getElementById('facGuardar').addEventListener('click', async () => {
       cufe: cufe || null, verificacion
     }).select('*, orders(codigo)').single();
     if(error) throw error;
-    if(simple){
-      if(FAC_SIMPLE.falto) facNovAbrir(Object.assign(nueva, { facturas_novedades: [] }), true, prodsCorreo);
-      else showToast('Listo. Factura guardada en ' + currentArea.name, 'ok');
-    } else {
-      showToast('Factura guardada', 'ok');
-      // Enseguida: ¿llegó todo? Si no, se anotan las novedades (faltó / devolución).
-      facNovAbrir(Object.assign(nueva, { facturas_novedades: [] }), true);
-    }
+    // ¿Llegó todo? Si faltó algo, se anotan las novedades enseguida (el admin además puede anotar devoluciones).
+    if(FAC_SIMPLE.falto) facNovAbrir(Object.assign(nueva, { facturas_novedades: [] }), true, prodsCorreo);
+    else showToast('Listo. Factura guardada en ' + facAreaTexto(), 'ok');
     document.getElementById('facCufe').value = ''; FAC_QR = {}; FAC_GIRO = { grados: 0, fuente: null };
     document.getElementById('facQrInfo').style.display = 'none';
     document.getElementById('facProveedor').value = '';
