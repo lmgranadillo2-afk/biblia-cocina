@@ -5096,10 +5096,10 @@ function enterArea(loc, area){
   roleBadge.textContent = (typeof CARGO_POR !== 'undefined' && CARGO_POR[profile.cargo]) ? CARGO_POR[profile.cargo].n : esRrhh() ? 'Recursos humanos' : esFacturas() ? 'Facturas' : esMercadeo() ? 'Mercadeo' : esInformes() ? 'Informes' : profile.role === 'admin' ? 'Admin' : 'Cocina';
   roleBadge.className = 'role-badge ' + profile.role;
   document.getElementById('tab-admin').style.display = (profile.role === 'admin' || esGestorBarras()) ? '' : 'none';
-  // El director general de barras entra a Admin solo para Usuarios (la gente de las Barras, sql/usuarios_barras.sql).
-  document.querySelector('#tab-admin .tab-label').textContent = esGestorBarras() ? 'Usuarios' : 'Admin';
-  document.querySelectorAll('#adminGrupos [data-agrupo]').forEach(b => { b.style.display = esGestorBarras() && b.dataset.agrupo !== 'equipo' ? 'none' : ''; });
-  ['areas', 'puntos'].forEach(n => { if(esGestorBarras()) document.getElementById('adminsub-' + n).style.display = 'none'; });
+  // El director general de barras entra a Admin solo para Producción (de la Barra en la que está, solo lectura) y
+  // Usuarios (la gente de las Barras, sql/usuarios_barras.sql).
+  document.querySelectorAll('#adminGrupos [data-agrupo]').forEach(b => { b.style.display = esGestorBarras() && !['operacion', 'equipo'].includes(b.dataset.agrupo) ? 'none' : ''; });
+  ['areas', 'puntos', 'bajas'].forEach(n => { document.getElementById('adminsub-' + n).style.display = esGestorBarras() ? 'none' : ''; });
   document.getElementById('tab-calculadora').style.display = (profile.role === 'admin' || profile.is_super_admin) ? '' : 'none';
   document.getElementById('tab-mercadeo').style.display = puedeMercadeo() ? '' : 'none';
   document.getElementById('tab-informes').style.display = puedeInformes() ? '' : 'none';
@@ -5922,7 +5922,7 @@ function switchTab(name){
   });
   markNavMore();
   vivoBarra(null); setTimeout(vivoTrack, 0);
-  if(name==='admin' && esGestorBarras()){ switchAdminSub('usuarios'); }
+  if(name==='admin' && esGestorBarras()){ loadAdminHistory(); if(adminGrupo === 'inicio') switchAdminSub('produccion'); }
   else if(name==='admin'){ loadAdminHistory(); if(adminGrupo === 'inicio') adminPintarInicio(); adminActualizarConteos(); }
   if(name==='calculadora') abrirCalculadoraPrecios();
   if(name==='mercadeo') merAbrir();
@@ -14760,7 +14760,7 @@ function applyAdminFilters(){
   if(responsable) list = list.filter(p => p.responsable.toUpperCase().includes(responsable));
   adminFiltrados = list;
 
-  renderProdHistory(list, document.getElementById('adminList'), document.getElementById('adminCount'), true);
+  renderProdHistory(list, document.getElementById('adminList'), document.getElementById('adminCount'), !esGestorBarras());
 }
 
 function openVoidModal(id){
