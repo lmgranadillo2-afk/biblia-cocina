@@ -624,6 +624,26 @@ main .ev-table tr.ev-total td{background:var(--surface-2); font-weight:700; padd
 .pren-liq li.neto{border-bottom:0; font-size:16px; padding-top:8px;} .pren-liq li.neto b{color:var(--ok);}
 .pren-aj{display:grid; grid-template-columns:1fr; gap:6px;}
 .pren-sal input + input{margin-top:4px;}
+.vin-resumen{display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:8px; margin-bottom:14px;}
+.vin-res{background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px; text-align:left; cursor:pointer; color:var(--text); font:inherit;}
+.vin-res b{display:block; font-size:24px; line-height:1.1;} .vin-res span{font-size:13px; color:var(--text-muted);}
+.vin-res.on{border-color:var(--accent-strong); box-shadow:inset 0 0 0 1px var(--accent-strong); background:var(--accent-soft);}
+.vin-nueva{margin-bottom:14px;} .vin-campos{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px;}
+.vin-t{display:flex; justify-content:space-between; gap:8px; align-items:center;}
+.vin-barra{display:block; height:6px; border-radius:9px; background:var(--surface-2); margin-top:6px; overflow:hidden;} .vin-barra i{display:block; height:100%; background:var(--ok); border-radius:9px;}
+.vin-fh{display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start;} .vin-fh h3{margin:0; font-size:22px;}
+.vin-acc{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;}
+.vin-emp{margin-top:12px; padding:12px; border:1px solid var(--border); border-radius:12px;}
+.vin-h4{display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:0 0 6px;}
+.vin-doc{display:grid; grid-template-columns:28px minmax(0,1fr) auto; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--border);}
+.vin-doc:last-child{border-bottom:0;} .vin-doc small{display:block; color:var(--text-muted); font-size:13px;}
+.vin-ico{width:26px; height:26px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:14px; background:var(--surface-2); color:var(--text-muted);}
+.vin-ico.ok{background:var(--ok-bg); color:var(--ok);} .vin-ico.info{background:var(--accent-soft); color:var(--accent-strong);} .vin-ico.danger{background:var(--danger-bg); color:var(--danger);}
+.vin-bt{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;}
+.vin-corr{display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;} .vin-corr select{width:auto; flex:1; min-width:200px;}
+.vin-ref{display:flex; justify-content:space-between; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--border);}
+.vin-chk{display:flex; gap:8px; align-items:center; cursor:pointer; font-size:14px;} .vin-chk input{width:20px; height:20px; accent-color:var(--accent-strong);}
+.vin-tl{list-style:none; margin:0; padding:0; font-size:14px;} .vin-tl li{padding:3px 0;}
 .usr-desactivar{color:var(--danger); border-color:color-mix(in srgb, var(--danger) 40%, transparent);} .usr-copiar select{width:auto; min-width:170px;}
 .user-row{
   display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
@@ -2318,22 +2338,9 @@ nav.tabs button{position:relative;}
     </div>
 
     <div id="view-rrhh" class="view" style="padding:18px 20px 60px; overflow-y:auto;">
-      <div class="admin-header"><h2>Recursos humanos — Documentación de vinculación</h2></div>
-      <div class="empty-note" style="margin-bottom:14px;">Generá un enlace para el candidato — no necesita usuario de la app para subir sus documentos.</div>
-
-      <div class="field" style="max-width:560px;">
-        <label class="field-label">Nueva solicitud</label>
-        <input type="text" id="rrhhNombre" placeholder="Nombre del candidato">
-        <input type="text" id="rrhhCedula" placeholder="Cédula (opcional)" style="margin-top:8px;">
-        <select id="rrhhPunto" style="margin-top:8px;"><option value="">(sin punto específico)</option></select>
-        <button class="btn btn-accent" id="rrhhCrear" style="margin-top:10px;">Generar enlace</button>
-      </div>
-      <div id="rrhhNuevoLink" style="display:none; margin:14px 0; max-width:560px;"></div>
-
-      <div class="admin-header" style="margin-top:24px;"><h3>Solicitudes</h3></div>
-      <div id="rrhhLista"></div>
-
-      <div id="rrhhDetalle" style="display:none; margin-top:20px; max-width:640px;"></div>
+      <div class="admin-header"><h2>Vinculación</h2><button type="button" class="btn btn-accent" id="vinNuevaBtn">+ Nuevo candidato</button></div>
+      <div class="empty-note" style="margin-bottom:14px;">Cada candidato recibe un enlace para subir sus documentos, sin usuario. Aquí ves cuánto le falta, apruebas o pides corregir cada documento y le recuerdas por WhatsApp.</div>
+      <div id="vinBox"></div>
     </div>
 
     <div id="view-mercadeo" class="view" style="padding:18px 20px 110px; overflow-y:auto;"><div id="merBox"></div></div>
@@ -3525,121 +3532,225 @@ function puedeInformes(){ return !!(profile && (profile.is_super_admin || profil
 // Shows: programación de shows de Cantina Dos Santos (sql/shows.sql). profiles.es_shows (gerencia@) y super admin.
 function puedeShows(){ return !!(profile && (profile.is_super_admin || profile.es_shows)); }
 
-/* ---------- RRHH: documentación de vinculación ---------- */
+/* ---------- RRHH: vinculación de candidatos (sql/rrhh_vinculacion_2.sql; enlace en vinculacion.html, función rrhh-upload) ---------- */
+const VIN_PAREJA = s => s.estado_civil === 'casado' || s.estado_civil === 'union_libre';
+const VIN_DOCS = [
+  ['hoja_vida', 'Hoja de vida'], ['cedula', 'Cédula'], ['cert_eps', 'Certificado de EPS'], ['cert_pension', 'Certificado de pensión'],
+  ['cert_estudios', 'Certificado de estudios'], ['cert_manipulacion', 'Manipulación de alimentos'], ['cert_judicial', 'Antecedentes judiciales'],
+  ['cert_bancario', 'Certificado bancario'], ['cert_laboral', 'Certificaciones laborales'],
+  ['registro_civil_matrimonio', 'Registro civil de matrimonio', s => s.estado_civil === 'casado'],
+  ['declaracion_extrajuicio', 'Declaración de unión libre', s => s.estado_civil === 'union_libre'],
+  ['doc_identidad_conyuge', 'Cédula de la pareja', VIN_PAREJA], ['cert_laboral_conyuge', 'Certificado laboral de la pareja', s => VIN_PAREJA(s) && s.conyuge_trabaja],
+  ['registro_civil_hijo', 'Registro civil de cada hijo', s => s.tiene_hijos], ['tarjeta_identidad_hijo', 'Tarjeta de identidad de hijos', s => s.tiene_hijos],
+  ['cert_escolaridad_hijo', 'Certificado de estudio de hijos', s => s.tiene_hijos],
+  ['registro_civil_trabajador', 'Registro civil propio', s => s.tiene_padres_dependientes], ['cedula_padre', 'Cédula de padre o madre', s => s.tiene_padres_dependientes],
+  ['cert_supervivencia', 'Certificado de supervivencia', s => s.tiene_padres_dependientes],
+];
+const VIN_MOTIVOS = ['No se lee bien, tómale una foto más clara', 'Está vencido, trae uno de los últimos 30 días', 'No es el documento que pedimos', 'Falta una página o una cara', 'Está a nombre de otra persona'];
+const VIN = { lista: [], docs: [], refs: [], sel: null, filtro: '', q: '', nueva: false, corrigiendo: null, det: null, puntos: [] };
+const vinDias = 3;
+const vinYo = () => (profile && (profile.name || profile.email)) || 'RRHH';
+const vinReq = s => VIN_DOCS.filter(d => !d[2] || d[2](s));
+function vinEstadoTipo(s, tipo, docs){ const f = docs.filter(d => d.solicitud_id === s.id && d.tipo === tipo); if(!f.length) return 'falta';
+  if(f.some(d => d.estado === 'corregir')) return 'corregir'; return f.every(d => d.estado === 'aprobado') ? 'aprobado' : 'subido'; }
+function vinEstado(s){
+  if(s.estado === 'descartado') return ['Descartado', 'neutral', 'desc'];
+  if(s.estado === 'revisado') return [s.personal_id ? 'Contratado' : 'Aprobado', 'ok', 'ok'];
+  const est = vinReq(s).map(d => vinEstadoTipo(s, d[0], VIN.docs));
+  if(est.includes('corregir')) return ['Corrección pedida', 'warn', 'corr'];
+  if(s.estado === 'pendiente' && new Date(s.expira_at) < new Date()) return ['Vencido', 'danger', 'venc'];
+  if(s.estado === 'completo' || (est.every(e => e !== 'falta') && est.includes('subido'))) return [est.includes('subido') ? 'Por revisar' : 'Todo aprobado', est.includes('subido') ? 'info' : 'ok', 'rev'];
+  if(est.every(e => e === 'falta')) return ['Enlace enviado', 'neutral', 'env'];
+  return ['Subiendo documentos', 'neutral', 'sub'];
+}
 async function rrhhCargarPuntos(){
-  const sel = document.getElementById('rrhhPunto');
-  if(sel.dataset.cargado) return;
-  const { data } = await supa.from('locations').select('id, name').order('name');
-  sel.innerHTML = '<option value="">(sin punto específico)</option>' +
-    (data || []).map(l => `<option value="${l.id}">${escapeHtml(l.name)}</option>`).join('');
-  sel.dataset.cargado = '1';
+  if(VIN.puntos.length) return;
+  const { data } = await supa.from('locations').select('id, name, slug').order('name');
+  VIN.puntos = (data || []).filter(l => !['admin', 'eventos'].includes(l.slug));
 }
-
-function rrhhToken(){
-  const bytes = new Uint8Array(24);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-document.getElementById('rrhhCrear').addEventListener('click', async () => {
-  const nombre = document.getElementById('rrhhNombre').value.trim();
-  if(!nombre){ showToast('Escribe el nombre del candidato'); return; }
-  const cedula = document.getElementById('rrhhCedula').value.trim();
-  const locationId = document.getElementById('rrhhPunto').value || null;
-  const token = rrhhToken();
-  const { error } = await supa.from('rrhh_solicitudes').insert({
-    token, nombre_candidato: nombre, cedula_candidato: cedula || null, location_id: locationId, creado_por: session.user.id
-  });
-  if(error){ showToast('Error al crear la solicitud: ' + error.message); return; }
-  const link = location.origin + '/vinculacion.html?token=' + token;
-  const box = document.getElementById('rrhhNuevoLink');
-  box.style.display = 'block';
-  box.innerHTML = `<div class="empty-note">Enlace para ${escapeHtml(nombre)} (mandáselo por WhatsApp o correo):</div>
-    <div style="display:flex; gap:8px; align-items:center; margin-top:6px; flex-wrap:wrap;">
-      <input type="text" readonly value="${escapeHtml(link)}" style="flex:1; min-width:220px;" id="rrhhLinkInput">
-      <button class="btn btn-ghost btn-small" id="rrhhCopiar">Copiar</button>
-      <a class="btn btn-ghost btn-small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Hola ' + nombre + ', por favor sube tus documentos de vinculación acá: ' + link)}">WhatsApp</a>
-    </div>`;
-  document.getElementById('rrhhCopiar').addEventListener('click', () => {
-    navigator.clipboard.writeText(link); showToast('Enlace copiado');
-  });
-  document.getElementById('rrhhNombre').value = '';
-  document.getElementById('rrhhCedula').value = '';
-  rrhhCargarLista();
-});
-
-let RRHH_SOLICITUDES = [];
 async function rrhhCargarLista(){
-  const { data, error } = await supa.from('rrhh_solicitudes').select('*, locations(name)').order('created_at', { ascending: false });
-  RRHH_SOLICITUDES = error ? [] : (data || []);
-  rrhhPintarLista();
+  const box = document.getElementById('vinBox');
+  if(!VIN.lista.length) box.innerHTML = '<div class="empty-note">Cargando candidatos…</div>';
+  const [s, d, r] = await Promise.all([
+    supa.from('rrhh_solicitudes').select('*, locations(name)').order('created_at', { ascending: false }),
+    supa.from('rrhh_documentos').select('id, solicitud_id, tipo, estado').limit(5000),
+    supa.from('rrhh_referencias').select('id, solicitud_id, verificada').limit(2000),
+  ]);
+  if(s.error){ box.innerHTML = '<div class="empty-note">No se pudo cargar: ' + escapeHtml(s.error.message) + '</div>'; return; }
+  VIN.lista = s.data || []; VIN.docs = d.data || []; VIN.refs = r.data || [];
+  VIN.faltaSql = !!(d.error && /estado/.test(d.error.message));
+  vinPintar();
 }
-const RRHH_ESTADO_LABEL = { pendiente: 'Pendiente', completo: 'Completo, por revisar', revisado: 'Revisado' };
-const RRHH_ESTADO_CLASE = { pendiente: 'warn', completo: 'info', revisado: 'ok' };
-function rrhhPintarLista(){
-  const box = document.getElementById('rrhhLista');
-  if(RRHH_SOLICITUDES.length === 0){ box.innerHTML = '<div class="empty-list">Todavía no hay solicitudes.</div>'; return; }
-  box.innerHTML = RRHH_SOLICITUDES.map(s => `
-    <div class="kanban-card" data-rrhh-id="${s.id}" style="cursor:pointer; margin-bottom:8px;" role="button" tabindex="0">
-      <div class="kc-head"><span class="kc-code">${escapeHtml(s.nombre_candidato)}</span><span class="badge ${RRHH_ESTADO_CLASE[s.estado] || ''}">${RRHH_ESTADO_LABEL[s.estado] || s.estado}</span></div>
-      <div class="kc-meta">${s.locations ? escapeHtml(s.locations.name) + ' · ' : ''}${new Date(s.created_at).toLocaleDateString('es-CO')}${s.cedula_candidato ? ' · CC ' + escapeHtml(s.cedula_candidato) : ''}</div>
-    </div>`).join('');
-  box.querySelectorAll('[data-rrhh-id]').forEach(el => el.addEventListener('click', () => rrhhAbrirDetalle(el.dataset.rrhhId)));
+function rrhhLink(s){ return location.origin + '/vinculacion.html?token=' + s.token; }
+function rrhhToken(){ const b = new Uint8Array(24); crypto.getRandomValues(b); return Array.from(b).map(x => x.toString(16).padStart(2, '0')).join(''); }
+function vinWa(s, texto){ const cel = String(s.celular || '').replace(/\D/g, ''); return 'https://wa.me/' + (cel ? (cel.length === 10 ? '57' + cel : cel) : '') + '?text=' + encodeURIComponent(texto); }
+function vinVence(s){ const dias = Math.ceil((new Date(s.expira_at) - new Date()) / 864e5); return dias < 0 ? 'venció' : dias === 0 ? 'vence hoy' : 'vence en ' + dias + ' día' + (dias > 1 ? 's' : ''); }
+function vinPintar(){
+  const box = document.getElementById('vinBox');
+  const grupos = [['', 'Activos'], ['rev', 'Por revisar'], ['corr', 'Corrección pedida'], ['sub', 'Subiendo'], ['env', 'Enlace enviado'], ['venc', 'Vencidos'], ['ok', 'Aprobados'], ['desc', 'Descartados']];
+  const cuenta = k => VIN.lista.filter(s => k ? vinEstado(s)[2] === k : !['desc', 'ok'].includes(vinEstado(s)[2])).length;
+  const q = VIN.q.trim().toLowerCase();
+  const lista = VIN.lista.filter(s => (VIN.filtro ? vinEstado(s)[2] === VIN.filtro : !['desc', 'ok'].includes(vinEstado(s)[2])) && (!q || (s.nombre_candidato + ' ' + (s.cedula_candidato || '')).toLowerCase().includes(q)));
+  box.innerHTML = `${VIN.faltaSql ? '<div class="pren-aviso warn">Falta correr <b>sql/rrhh_vinculacion_2.sql</b> en Supabase.</div>' : ''}
+    <div class="vin-resumen">${grupos.map(([k, n]) => `<button type="button" class="vin-res ${VIN.filtro === k ? 'on' : ''}" data-vin-f="${k}"><b>${cuenta(k)}</b><span>${n}</span></button>`).join('')}</div>
+    ${VIN.nueva ? vinNuevaHtml() : ''}
+    <div class="usr-grid">
+      <section class="usr-lista" aria-label="Candidatos"><div class="usr-buscar"><input type="search" id="vinQ" placeholder="Buscar por nombre o cédula" aria-label="Buscar candidato" value="${escapeHtml(VIN.q)}"></div>
+        <div id="vinFilas">${lista.map(s => { const [t, b] = vinEstado(s), req = vinReq(s), hechos = req.filter(d => vinEstadoTipo(s, d[0], VIN.docs) !== 'falta').length;
+          return `<button type="button" class="usr-fila vin-fila ${s.id === VIN.sel ? 'on' : ''}" data-vin="${s.id}"><span style="flex:1">
+            <span class="vin-t"><b>${escapeHtml(s.nombre_candidato)}</b><span class="badge ${b}">${t}</span></span>
+            <small>${escapeHtml([s.cargo, s.locations && s.locations.name].filter(Boolean).join(' · ') || 'Sin cargo ni punto')}</small>
+            <small>${hechos} de ${req.length} documentos · ${s.estado === 'revisado' ? 'aprobado' : s.estado === 'descartado' ? 'descartado' : s.estado === 'completo' ? 'enviado' : vinVence(s)}</small>
+            <span class="vin-barra"><i style="width:${hechos / req.length * 100}%"></i></span></span></button>`; }).join('') || '<div class="empty-note" style="padding:12px;">Nadie en este estado.</div>'}</div>
+      </section>
+      <section class="usr-ficha" id="vinFicha" aria-live="polite">${VIN.det ? vinFichaHtml() : '<div class="empty-note">Elige un candidato de la lista, o crea uno nuevo.</div>'}</section>
+    </div>`;
 }
-
-const RRHH_TIPO_LABEL = {
-  hoja_vida: 'Hoja de vida', cedula: 'Cédula (copia ampliada 150%)', cert_eps: 'Certificado EPS',
-  cert_pension: 'Certificado Fondo de Pensión', cert_estudios: 'Certificado de estudios (bachiller)',
-  cert_manipulacion: 'Certificado manipulación de alimentos', cert_judicial: 'Certificado judicial',
-  cert_bancario: 'Certificado bancario', cert_laboral: 'Certificación laboral',
-  registro_civil_matrimonio: 'Registro civil de matrimonio', doc_identidad_conyuge: 'Identidad del cónyuge',
-  declaracion_extrajuicio: 'Declaración extrajuicio', registro_civil_hijo: 'Registro civil de hijo',
-  tarjeta_identidad_hijo: 'Tarjeta de identidad de hijo', cert_escolaridad_hijo: 'Certificado de escolaridad de hijo',
-  cert_laboral_conyuge: 'Certificado laboral del cónyuge', registro_civil_trabajador: 'Registro civil propio',
-  cedula_padre: 'Cédula de padre/madre', cert_supervivencia: 'Certificado de supervivencia'
-};
-
-async function rrhhAbrirDetalle(id){
-  const s = RRHH_SOLICITUDES.find(x => x.id === id);
-  if(!s) return;
-  const [{ data: docs }, { data: refs }] = await Promise.all([
+function vinNuevaHtml(){
+  return `<form class="usr-ficha vin-nueva" id="vinNueva"><h3 style="margin:0 0 8px;">Nuevo candidato</h3>
+    <div class="vin-campos"><input name="nombre" required maxlength="80" placeholder="Nombre y apellido" aria-label="Nombre" autocomplete="off">
+      <input name="cedula" inputmode="numeric" maxlength="15" placeholder="Cédula" aria-label="Cédula" autocomplete="off">
+      <input name="celular" inputmode="tel" maxlength="15" placeholder="Celular (WhatsApp)" aria-label="Celular" autocomplete="off">
+      <select name="punto" aria-label="Punto"><option value="">Punto…</option>${VIN.puntos.map(l => `<option value="${l.id}">${escapeHtml(l.name)}</option>`).join('')}</select>
+      <input name="cargo" maxlength="60" list="vinCargos" placeholder="Cargo (ej.: Auxiliar de cocina)" aria-label="Cargo" autocomplete="off">
+      <datalist id="vinCargos">${['Auxiliar de cocina', 'Cocinero', 'Mesero', 'Bartender', 'Auxiliar de barra', 'Steward', 'Cajero', 'Líder de área'].map(c => `<option value="${c}">`).join('')}</datalist></div>
+    <p class="field-help">Se crea el enlace (vence en ${vinDias} días) y se abre WhatsApp para mandárselo.</p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn btn-accent">Crear y enviar por WhatsApp</button><button type="button" class="btn btn-ghost" data-vin-cerrar-nueva>Cancelar</button></div></form>`;
+}
+async function vinAbrir(id){
+  VIN.sel = id; VIN.corrigiendo = null;
+  const s = VIN.lista.find(x => x.id === id); if(!s) return;
+  const [d, r, h] = await Promise.all([
     supa.from('rrhh_documentos').select('*').eq('solicitud_id', id).order('subido_at'),
     supa.from('rrhh_referencias').select('*').eq('solicitud_id', id).order('created_at'),
+    supa.from('rrhh_historial').select('*').eq('solicitud_id', id).order('at', { ascending: false }).limit(40),
   ]);
-  const box = document.getElementById('rrhhDetalle');
-  box.style.display = 'block';
-  const docsHtml = (docs || []).length === 0 ? '<div class="empty-note">Sin documentos todavía.</div>' :
-    `<div class="ingredient-ticket">` + (docs || []).map(d =>
-      `<div class="ing-row"><div class="ing-name">${escapeHtml(RRHH_TIPO_LABEL[d.tipo] || d.tipo)} — ${escapeHtml(d.nombre_archivo || '')}</div><div class="ing-qty"><button class="btn btn-ghost btn-small" data-ver-doc="${escapeHtml(d.storage_path)}">Ver</button></div></div>`
-    ).join('') + `</div>`;
-  const refsHtml = (refs || []).length === 0 ? '<div class="empty-note">Sin referencias cargadas.</div>' :
-    (refs || []).map(r => `<div class="kc-meta">${escapeHtml(r.nombre)} · ${escapeHtml(r.telefono)}${r.relacion ? ' · ' + escapeHtml(r.relacion) : ''}</div>`).join('');
-  box.innerHTML = `
-    <div class="section-label">Documentos de ${escapeHtml(s.nombre_candidato)}</div>
-    <div class="empty-note">Estado civil: ${escapeHtml(s.estado_civil || 'sin indicar')} · ${s.tiene_hijos ? 'Con hijos' : 'Sin hijos'}${s.conyuge_trabaja ? ' · Cónyuge trabaja' : ''}${s.tiene_padres_dependientes ? ' · Padres dependientes' : ''}</div>
-    ${docsHtml}
-    <div class="section-label">Referencias personales</div>
-    ${refsHtml}
-    <div style="display:flex; gap:10px; margin-top:16px;">
-      ${s.estado !== 'revisado' ? `<button class="btn btn-accent" id="rrhhMarcarRevisado">Marcar como revisado</button>` : '<div class="empty-note">Ya fue revisado.</div>'}
-    </div>
-  `;
-  box.querySelectorAll('[data-ver-doc]').forEach(el => {
-    el.addEventListener('click', async () => {
-      const { data } = await supa.storage.from('rrhh-documentos').createSignedUrl(el.dataset.verDoc, 300);
-      if(data) window.open(data.signedUrl, '_blank');
-    });
-  });
-  const btnRev = document.getElementById('rrhhMarcarRevisado');
-  if(btnRev) btnRev.addEventListener('click', async () => {
-    const { error } = await supa.from('rrhh_solicitudes').update({
-      estado: 'revisado', revisado_por: profile.name || session.user.email, revisado_at: new Date().toISOString()
-    }).eq('id', id);
-    if(error){ showToast('Error: ' + error.message); return; }
-    showToast('Marcado como revisado');
-    rrhhCargarLista(); rrhhAbrirDetalle(id);
-  });
+  VIN.det = { s, docs: d.data || [], refs: r.data || [], hist: h.error ? [] : (h.data || []) };
+  vinPintar();
 }
+function vinFichaHtml(){
+  const { s, docs, refs, hist } = VIN.det, [t, b] = vinEstado(s), req = vinReq(s);
+  const est = tipo => vinEstadoTipo(s, tipo, docs.map(d => ({ ...d, solicitud_id: s.id })));
+  const pend = req.filter(d => ['falta', 'corregir'].includes(est(d[0]))), porRev = docs.filter(d => d.estado === 'subido');
+  const todoOk = req.every(d => est(d[0]) === 'aprobado'), activo = !['revisado', 'descartado'].includes(s.estado);
+  const ico = { aprobado: ['✓', 'ok', 'Aprobado'], subido: ['•', 'info', 'Subido, por revisar'], falta: ['', 'neutral', 'Falta'], corregir: ['!', 'danger', 'Corrección pedida'] };
+  const dias = Math.ceil((new Date(s.expira_at) - new Date()) / 864e5);
+  const civil = { soltero: 'Soltero(a)', casado: 'Casado(a)', union_libre: 'Unión libre' }[s.estado_civil] || 'Estado civil sin responder';
+  const msgWa = `Hola ${s.nombre_candidato.split(' ')[0]}, te escribimos de Recursos humanos. ${pend.length ? 'Para terminar tu vinculación nos falta:\n' + pend.map(d => '• ' + d[1] + (est(d[0]) === 'corregir' ? ' (volver a subir)' : '')).join('\n') : 'Ya casi terminamos tu vinculación.'}\n\nSúbelo aquí: ${rrhhLink(s)}`;
+  return `<div class="vin-fh"><div><h3>${escapeHtml(s.nombre_candidato)}</h3>
+      <div class="field-help">${escapeHtml([s.cedula_candidato && 'CC ' + s.cedula_candidato, s.cargo, s.locations && s.locations.name, s.celular].filter(Boolean).join(' · '))}</div>
+      <div class="field-help">${escapeHtml(civil)}${s.tiene_hijos ? ' · con hijos' : ''}${s.tiene_padres_dependientes ? ' · padres a cargo' : ''}${activo && s.estado === 'pendiente' ? ' · el enlace ' + vinVence(s) : ''}</div></div>
+      <span class="badge ${b}">${t}</span></div>
+    <div class="vin-acc">
+      ${s.estado === 'revisado' ? (s.personal_id ? '<span class="badge ok">Ya está en Horarios</span>' : '<button type="button" class="btn btn-accent" data-vin-empleado>Crear como empleado</button>') : ''}
+      ${activo ? `<a class="btn btn-accent" target="_blank" rel="noopener" data-vin-wa href="${escapeHtml(vinWa(s, msgWa))}">Recordar por WhatsApp${pend.length ? ' (' + pend.length + ')' : ''}</a>` : ''}
+      ${activo ? '<button type="button" class="btn btn-ghost" data-vin-copiar>Copiar enlace</button>' : ''}
+      ${activo && s.estado === 'pendiente' && dias < 2 ? `<button type="button" class="btn btn-ghost" data-vin-dias>Dar ${vinDias} días más</button>` : ''}
+      ${activo ? '<button type="button" class="btn btn-ghost" data-vin-descartar>Descartar</button>' : s.estado === 'descartado' ? '<button type="button" class="btn btn-ghost" data-vin-reactivar>Reactivar</button>' : ''}
+    </div>
+    ${s.estado === 'revisado' && !s.personal_id ? `<div class="vin-emp" id="vinEmp" hidden><label class="field-label" for="vinArea">¿A qué área entra?</label><select id="vinArea"><option>Cargando…</option></select>
+      <button type="button" class="btn btn-accent" data-vin-empleado-ok style="margin-top:8px;">Pasarlo a Horarios</button><p class="field-help">Queda en el personal del área con su nombre, cargo y cédula. Ahí el líder le asigna turnos y el admin su salario.</p></div>` : ''}
+    <div class="usr-sec"><h4 class="vin-h4"><span>Documentos</span><span class="field-help">${docs.filter(d => d.estado === 'aprobado').length} aprobados · ${porRev.length} por revisar · ${pend.length} pendientes</span></h4>
+      ${porRev.length > 1 && activo ? `<button type="button" class="btn btn-secondary btn-small" data-vin-todos style="margin:4px 0 6px;">Aprobar los ${porRev.length} por revisar</button>` : ''}
+      ${req.map(([tipo, n]) => { const e = est(tipo), [ic, cl, lab] = ico[e], f = docs.filter(d => d.tipo === tipo), mot = (f.find(d => d.estado === 'corregir') || {}).motivo;
+        return `<div class="vin-doc"><span class="vin-ico ${cl}" aria-hidden="true">${ic}</span><span><b>${n}</b><small>${lab}${mot ? ': ' + escapeHtml(mot) : ''}${f.length > 1 ? ' · ' + f.length + ' archivos' : ''}</small>
+          ${VIN.corrigiendo === tipo ? `<span class="vin-corr"><select id="vinMotivo" aria-label="Motivo">${VIN_MOTIVOS.map(m => `<option>${m}</option>`).join('')}</select><button type="button" class="btn btn-accent btn-small" data-vin-corr-ok="${tipo}">Pedir corrección</button><button type="button" class="btn btn-ghost btn-small" data-vin-corr-no>Cancelar</button></span>` : ''}</span>
+          <span class="vin-bt">${f.map((d, i) => `<button type="button" class="btn btn-ghost btn-small" data-vin-ver="${escapeHtml(d.storage_path)}">Ver${f.length > 1 ? ' ' + (i + 1) : ''}</button>`).join('')}
+            ${activo && e === 'subido' ? `<button type="button" class="btn btn-secondary btn-small" data-vin-ok="${tipo}">Aprobar</button>` : ''}
+            ${activo && ['subido', 'aprobado'].includes(e) && VIN.corrigiendo !== tipo ? `<button type="button" class="btn btn-ghost btn-small" data-vin-corr="${tipo}">Corregir</button>` : ''}</span></div>`; }).join('')}
+    </div>
+    <div class="usr-sec"><h4 class="vin-h4">Referencias personales</h4>${refs.length ? refs.map(r => `<div class="vin-ref"><span><b>${escapeHtml(r.nombre)}</b>${r.relacion ? ' · ' + escapeHtml(r.relacion) : ''}<br><a href="tel:${escapeHtml(String(r.telefono).replace(/[^0-9+]/g, ''))}">${escapeHtml(r.telefono)}</a></span>
+      <label class="vin-chk"><input type="checkbox" data-vin-ref="${r.id}" ${r.verificada ? 'checked' : ''}> Verificada</label></div>`).join('') : '<p class="field-help">Todavía no las ha escrito.</p>'}</div>
+    <div class="usr-sec"><h4 class="vin-h4">Historial</h4><ul class="vin-tl">${hist.map(h => `<li>${escapeHtml(fmtFechaHora(h.at))} · ${escapeHtml(h.texto)}${h.por ? ' <span class="field-help">(' + escapeHtml(h.por) + ')</span>' : ''}</li>`).join('')}
+      <li>${escapeHtml(fmtFechaHora(s.created_at))} · enlace creado</li></ul></div>
+    ${activo ? `<div class="usr-sec"><button type="button" class="btn ${todoOk ? 'btn-accent' : 'btn-ghost'}" data-vin-aprobar ${todoOk ? '' : 'disabled'}>Aprobar vinculación</button>
+      <p class="field-help">${todoOk ? 'Todos los documentos están aprobados.' : 'Se habilita cuando todos los documentos estén aprobados.'}${refs.length && !refs.every(r => r.verificada) ? ' Falta verificar referencias.' : ''}</p></div>` : ''}`;
+}
+async function vinHist(id, texto){ await supa.from('rrhh_historial').insert({ solicitud_id: id, texto, por: vinYo() }); }
+async function vinRecargar(){ const id = VIN.sel; await rrhhCargarLista(); if(id) await vinAbrir(id); }
+document.getElementById('vinBox').addEventListener('input', e => {
+  if(e.target.id !== 'vinQ') return;
+  VIN.q = e.target.value; const pos = e.target.selectionStart; vinPintar();
+  const q = document.getElementById('vinQ'); q.focus(); q.setSelectionRange(pos, pos);
+});
+document.getElementById('vinBox').addEventListener('change', async e => {
+  const r = e.target.dataset.vinRef; if(!r) return;
+  const { error } = await supa.from('rrhh_referencias').update({ verificada: e.target.checked }).eq('id', r);
+  if(error){ showToast('No se pudo guardar: ' + error.message, 'danger'); e.target.checked = !e.target.checked; return; }
+  const ref = VIN.det.refs.find(x => x.id === r); if(ref) ref.verificada = e.target.checked;
+  if(e.target.checked) vinHist(VIN.sel, 'Verificó la referencia ' + (ref ? ref.nombre : ''));
+});
+document.getElementById('vinBox').addEventListener('submit', async e => {
+  if(e.target.id !== 'vinNueva') return; e.preventDefault();
+  const f = e.target.elements, nombre = f.nombre.value.trim();
+  if(!nombre){ showToast('Escribe el nombre', 'warn'); return; }
+  const win = window.open('', '_blank'); // se abre ya, para que el celular no bloquee WhatsApp
+  const fila = { token: rrhhToken(), nombre_candidato: nombre, cedula_candidato: f.cedula.value.replace(/\D/g, '') || null, celular: f.celular.value.replace(/[^0-9+]/g, '') || null,
+    location_id: f.punto.value || null, cargo: f.cargo.value.trim() || null, creado_por: session.user.id, expira_at: new Date(Date.now() + vinDias * 864e5).toISOString() };
+  const { data, error } = await supa.from('rrhh_solicitudes').insert(fila).select('*, locations(name)').single();
+  if(error){ if(win) win.close(); showToast('No se pudo crear: ' + (/celular|cargo/.test(error.message) ? 'falta correr sql/rrhh_vinculacion_2.sql' : error.message), 'danger'); return; }
+  vinHist(data.id, 'Enlace creado y enviado por WhatsApp');
+  const url = vinWa(data, `Hola ${nombre.split(' ')[0]}, te escribimos de Recursos humanos${data.locations ? ' de ' + data.locations.name : ''}. Para tu vinculación necesitamos que subas tus documentos en este enlace (tienes ${vinDias} días): ${rrhhLink(data)}`);
+  if(win) win.location.href = url; else window.open(url, '_blank');
+  VIN.nueva = false; VIN.filtro = ''; await rrhhCargarLista(); await vinAbrir(data.id);
+  showToast('Candidato creado. Envía el mensaje en WhatsApp.', 'ok');
+});
+document.getElementById('vinBox').addEventListener('click', async e => {
+  const t = e.target.closest('button, a'); if(!t) return;
+  const s = VIN.det && VIN.det.s;
+  if(t.dataset.vinF !== undefined){ VIN.filtro = t.dataset.vinF; vinPintar(); return; }
+  if(t.dataset.vin){ vinAbrir(t.dataset.vin); return; }
+  if(t.hasAttribute('data-vin-cerrar-nueva')){ VIN.nueva = false; vinPintar(); return; }
+  if(t.dataset.vinVer){ const { data } = await supa.storage.from('rrhh-documentos').createSignedUrl(t.dataset.vinVer, 300); if(data) window.open(data.signedUrl, '_blank'); else showToast('No se pudo abrir', 'danger'); return; }
+  if(!s) return;
+  if(t.hasAttribute('data-vin-wa')){ vinHist(s.id, 'Recordatorio por WhatsApp'); return; }
+  if(t.hasAttribute('data-vin-copiar')){ navigator.clipboard.writeText(rrhhLink(s)); showToast('Enlace copiado', 'ok'); return; }
+  const upd = async (cambios, texto, msg) => {
+    const { error } = await supa.from('rrhh_solicitudes').update(cambios).eq('id', s.id);
+    if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; }
+    await vinHist(s.id, texto); if(msg) showToast(msg, 'ok'); await vinRecargar();
+  };
+  if(t.hasAttribute('data-vin-dias')){ const base = Math.max(Date.now(), new Date(s.expira_at).getTime()); await upd({ expira_at: new Date(base + vinDias * 864e5).toISOString() }, 'Dio ' + vinDias + ' días más', 'Le diste ' + vinDias + ' días más'); return; }
+  if(t.hasAttribute('data-vin-descartar')){ if(!confirm('¿Descartar a ' + s.nombre_candidato + '? Su enlace deja de funcionar.')) return; await upd({ estado: 'descartado' }, 'Descartado'); return; }
+  if(t.hasAttribute('data-vin-reactivar')){ await upd({ estado: 'pendiente', expira_at: new Date(Date.now() + vinDias * 864e5).toISOString() }, 'Reactivado con ' + vinDias + ' días'); return; }
+  if(t.hasAttribute('data-vin-aprobar')){ await upd({ estado: 'revisado', revisado_por: vinYo(), revisado_at: new Date().toISOString() }, 'Vinculación aprobada', 'Vinculación aprobada'); return; }
+  const docsDe = tipo => VIN.det.docs.filter(d => d.tipo === tipo).map(d => d.id);
+  const marcar = async (ids, cambios, texto) => {
+    const { error } = await supa.from('rrhh_documentos').update({ ...cambios, revisado_por: vinYo(), revisado_at: new Date().toISOString() }).in('id', ids);
+    if(error){ showToast('No se pudo: ' + (/estado|motivo/.test(error.message) ? 'falta correr sql/rrhh_vinculacion_2.sql' : error.message), 'danger'); return false; }
+    await vinHist(s.id, texto); await vinRecargar(); return true;
+  };
+  const nombreTipo = tipo => (VIN_DOCS.find(d => d[0] === tipo) || [tipo, tipo])[1].toLowerCase();
+  if(t.dataset.vinOk){ await marcar(docsDe(t.dataset.vinOk), { estado: 'aprobado', motivo: null }, 'Aprobó ' + nombreTipo(t.dataset.vinOk)); return; }
+  if(t.hasAttribute('data-vin-todos')){ if(await marcar(VIN.det.docs.filter(d => d.estado === 'subido').map(d => d.id), { estado: 'aprobado', motivo: null }, 'Aprobó los documentos por revisar')) showToast('Documentos aprobados', 'ok'); return; }
+  if(t.dataset.vinCorr){ VIN.corrigiendo = t.dataset.vinCorr; vinPintar(); return; }
+  if(t.hasAttribute('data-vin-corr-no')){ VIN.corrigiendo = null; vinPintar(); return; }
+  if(t.dataset.vinCorrOk){
+    const tipo = t.dataset.vinCorrOk, motivo = document.getElementById('vinMotivo').value;
+    // El candidato necesita tiempo para corregir: el enlace queda abierto al menos 3 días más.
+    const minimo = new Date(Date.now() + vinDias * 864e5);
+    if(s.estado === 'pendiente' && new Date(s.expira_at) < minimo) await supa.from('rrhh_solicitudes').update({ expira_at: minimo.toISOString() }).eq('id', s.id);
+    VIN.corrigiendo = null;
+    if(await marcar(docsDe(tipo), { estado: 'corregir', motivo }, 'Pidió corregir ' + nombreTipo(tipo) + ': ' + motivo)) showToast('El candidato lo verá en su enlace. Avísale por WhatsApp.', 'ok');
+    return;
+  }
+  if(t.hasAttribute('data-vin-empleado')){
+    const box = document.getElementById('vinEmp'); box.hidden = false;
+    const { data } = s.location_id ? await supa.from('areas').select('id, name, modules').eq('location_id', s.location_id).order('name') : { data: [] };
+    const areas = (data || []).filter(a => (a.modules || []).includes('horarios'));
+    document.getElementById('vinArea').innerHTML = areas.length ? areas.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('') : '<option value="">El candidato no tiene punto, o su punto no tiene áreas con Horarios</option>';
+    return;
+  }
+  if(t.hasAttribute('data-vin-empleado-ok')){
+    const area = document.getElementById('vinArea').value; if(!area){ showToast('Elige el área', 'warn'); return; }
+    t.disabled = true;
+    const { error } = await supa.rpc('rrhh_crear_empleado', { p_solicitud: s.id, p_area: area });
+    t.disabled = false;
+    if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; }
+    showToast(s.nombre_candidato + ' quedó en Horarios. Falta cargarle el salario.', 'ok'); await vinRecargar(); return;
+  }
+});
+document.getElementById('vinNuevaBtn').addEventListener('click', async () => { await rrhhCargarPuntos(); VIN.nueva = true; vinPintar(); document.querySelector('#vinNueva [name=nombre]').focus(); });
 
 /* ---------- Facturas ---------- */
 let FAC_AREAS_PUNTO = {}, FAC_PROVEEDORES_PUNTO = {}, FAC_FOTO = null, FAC_FOTO_SEQ = 0, FAC_PEDIDO_ELEGIDO = null, FACTURAS_LISTA = [];
