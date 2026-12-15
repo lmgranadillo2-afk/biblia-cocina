@@ -617,6 +617,13 @@ main .ev-table tr.ev-total td{background:var(--surface-2); font-weight:700; padd
 .usr-estado{display:flex; width:100%; gap:4px; padding:4px; background:var(--surface-2); border-radius:var(--radius-md);}
 .usr-estado button{flex:1; border:0; background:transparent; border-radius:8px; min-height:36px; font:600 13px 'Inter',sans-serif; color:var(--text-muted); cursor:pointer;}
 .usr-estado button.on{background:var(--surface); color:var(--text); box-shadow:var(--shadow-1);}
+.pren-liq{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-top:12px; padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:12px; cursor:default;}
+.pren-liq-tit{display:block; margin-bottom:6px;}
+.pren-liq ul{list-style:none; margin:0 0 8px; padding:0;} .pren-liq li{display:flex; justify-content:space-between; gap:10px; align-items:center; padding:4px 0; border-bottom:1px solid var(--border);}
+.pren-liq li b{font-variant-numeric:tabular-nums; white-space:nowrap;} .pren-liq li small{color:var(--text-muted);}
+.pren-liq li.neto{border-bottom:0; font-size:16px; padding-top:8px;} .pren-liq li.neto b{color:var(--ok);}
+.pren-aj{display:grid; grid-template-columns:1fr; gap:6px;}
+.pren-sal input + input{margin-top:4px;}
 .usr-desactivar{color:var(--danger); border-color:color-mix(in srgb, var(--danger) 40%, transparent);} .usr-copiar select{width:auto; min-width:170px;}
 .user-row{
   display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
@@ -7281,7 +7288,7 @@ function horPintarNovedades(){
   let h = horBarraSemana();
   h += `<div class="hor-novs">${HOR.nov.length ? HOR.nov.map(n => `
     <div class="hor-nov ${n.tipo}">
-      <div><b>${escapeHtml(nombre(n.personal_id))}</b> <span class="badge ${badge(n.tipo)}">${HOR_TIPOS[n.tipo]}</span>${n.tipo === 'permiso' && n.remunerado === false ? ' <span class="badge neutral">No remunerado</span>' : n.tipo === 'permiso' && n.remunerado ? ' <span class="badge ok">Remunerado</span>' : ''}
+      <div><b>${escapeHtml(nombre(n.personal_id))}</b> <span class="badge ${badge(n.tipo)}">${HOR_TIPOS[n.tipo]}</span>${n.tipo === 'incapacidad' && n.origen === 'laboral' ? ' <span class="badge neutral">Laboral (ARL)</span>' : ''}${n.tipo === 'permiso' && n.remunerado === false ? ' <span class="badge neutral">No remunerado</span>' : n.tipo === 'permiso' && n.remunerado ? ' <span class="badge ok">Remunerado</span>' : ''}
         <div class="m">${horRangoNov(n)}${n.creado_por ? ' · por ' + escapeHtml(n.creado_por) : ''}</div>
         ${n.nota ? `<p>${escapeHtml(n.nota)}</p>` : ''}
         ${horSoportesHtml(n)}</div>
@@ -7293,6 +7300,7 @@ function horPintarNovedades(){
     <div class="field"><label class="field-label" for="horNovT">Tipo</label><select id="horNovT">${Object.entries(HOR_TIPOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
     <div class="field"><label class="field-label" for="horNovD">Desde</label><input type="date" id="horNovD" value="${def}" required></div>
     <div class="field"><label class="field-label" for="horNovH">Hasta</label><input type="date" id="horNovH" value="${def}" required></div>
+    <div class="field" id="horNovOrigenBox"><label class="field-label" for="horNovOrigen">Origen</label><select id="horNovOrigen"><option value="general">Enfermedad general (EPS)</option><option value="laboral">Accidente o enfermedad laboral (ARL)</option></select></div>
     <div class="field" id="horNovRemBox" hidden><label class="field-label" for="horNovRem">¿Remunerado?</label><select id="horNovRem"><option value="si">Sí, se paga</option><option value="no">No se paga</option></select></div>
     <span class="field-help full" id="horNovAyuda">${HOR_AYUDA_NOV.incapacidad}</span>
     <div class="field full"><label class="field-label" for="horNovN">Nota</label><input type="text" id="horNovN" maxlength="300" placeholder="Ej.: incapacidad de 3 días, trae soporte"></div>
@@ -7316,6 +7324,7 @@ document.getElementById('horSemana').addEventListener('submit', async e => {
     area_id: HOR.areaId, personal_id: document.getElementById('horNovP').value, tipo: document.getElementById('horNovT').value,
     desde, hasta, nota: document.getElementById('horNovN').value.trim() || null, creado_por: profile.name || session.user.email,
     ...(document.getElementById('horNovT').value === 'permiso' ? { remunerado: document.getElementById('horNovRem').value === 'si' } : {}),
+    ...(document.getElementById('horNovT').value === 'incapacidad' ? { origen: document.getElementById('horNovOrigen').value } : {}),
   }).select().single();
   if(error){ showToast(/row-level security/i.test(error.message) ? 'Esas fechas están en una quincena cerrada: no se pueden agregar novedades' : 'No se pudo guardar: ' + error.message, 'danger'); btn.disabled = false; return; }
   if(archivos.length && creada){ showToast('Subiendo soporte...', 'ok'); await horSubirSoportes(creada, archivos); }
@@ -7571,7 +7580,7 @@ document.getElementById('horSemana').addEventListener('click', async e => {
   await horCargarSemana();
 });
 document.getElementById('horSemana').addEventListener('change', async e => {
-  if(e.target.id === 'horNovT'){ document.getElementById('horNovAyuda').textContent = HOR_AYUDA_NOV[e.target.value]; document.getElementById('horNovRemBox').hidden = e.target.value !== 'permiso'; return; }
+  if(e.target.id === 'horNovT'){ document.getElementById('horNovAyuda').textContent = HOR_AYUDA_NOV[e.target.value]; document.getElementById('horNovRemBox').hidden = e.target.value !== 'permiso'; document.getElementById('horNovOrigenBox').hidden = e.target.value !== 'incapacidad'; return; }
   if(e.target.id === 'horRegExtra' && e.target.value){
     const fecha = horIso(horFecha(HOR.diaReg));
     HOR.agregar = false;
@@ -7628,6 +7637,8 @@ async function horPintarPrenomina(){
   if(carga !== PREN.carga) return;
   if(datos.error){ box.innerHTML = prenControlesHtml(periodos, per) + `<div class="empty-note">${escapeHtml(datos.error)}</div>`; return; }
   PREN.datos = { ...datos, per, res: prenCalcular(datos, per) };
+  await prenCargarAjustes();
+  if(carga !== PREN.carga) return;
   prenRender();
 }
 function prenControlesHtml(periodos, per){
@@ -7750,6 +7761,132 @@ function prenCalcular(d, per){
   }).filter(r => r.min.h || r.incap || r.vac || r.permR || r.permN || r.calam || r.comp || r.falta || r.p.activo);
 }
 
+/* ---------- COLILLA DE PAGO (sql/nomina_colilla.sql) ----------
+   Se liquida sobre la pre-nómina: 15 días por quincena (mes comercial de 30). Básico por días pagados, recargos y extras
+   de la pre-nómina, incapacidades, vacaciones, auxilio de transporte, otros pagos; menos salud, pensión, solidaridad y descuentos. */
+function prenLiquidar(r){
+  const sal = Number(r.sal) || 0, vd = sal / 30;
+  const smmlv = prenPct('smmlv', 1750905), aux = prenPct('auxilio_transporte', 249095);
+  const pInc = prenPct('incapacidad_pct', 66.67) / 100, pSal = prenPct('salud_pct', 4) / 100, pPen = prenPct('pension_pct', 4) / 100;
+  // Los días del periodo (16 en meses de 31, 13 o 14 en febrero) se llevan a 15.
+  const diasPer = r.det.length || 15, escala = 15 / diasPer;
+  let incEmp = 0, incEps = 0, incArl = 0, vIncEmp = 0, vIncEps = 0, vIncArl = 0;
+  r.det.forEach(x => {
+    if(x.tipo !== 'nov' || x.x.nov.tipo !== 'incapacidad') return;
+    const n = x.x.nov, dia = Math.round((new Date(x.iso + 'T12:00:00') - new Date(n.desde + 'T12:00:00')) / 864e5) + 1;
+    if(n.origen === 'laboral'){ incArl++; vIncArl += vd; return; }
+    const v = Math.min(vd, Math.max(vd * (dia > 90 ? 0.5 : pInc), smmlv / 30));
+    if(dia <= 2){ incEmp++; vIncEmp += v; } else { incEps++; vIncEps += v; }
+  });
+  const noPag = r.falta + r.permN + r.vacante, inc = incEmp + incEps + incArl;
+  const dPag = d => Math.round(d * escala * 100) / 100;
+  const diasBas = Math.max(0, dPag(diasPer - noPag - inc - r.vac));
+  const basico = vd * diasBas, vac = vd * dPag(r.vac), incap = (vIncEmp + vIncEps + vIncArl) * escala;
+  const recargos = r.p.salario_fijo ? 0 : r.valor;
+  const diasAux = Math.max(0, dPag(diasPer - noPag - inc - r.vac - r.permR - r.calam));
+  const auxilio = sal && sal <= 2 * smmlv ? aux / 30 * diasAux : 0;
+  const aj = (PREN.datos.ajustes || []).filter(a => a.personal_id === r.p.id);
+  const ajDev = aj.filter(a => a.tipo === 'devengado'), ajDed = aj.filter(a => a.tipo === 'deduccion');
+  const devSal = ajDev.filter(a => a.salarial).reduce((s, a) => s + Number(a.valor), 0), devNo = ajDev.filter(a => !a.salarial).reduce((s, a) => s + Number(a.valor), 0);
+  const ibc = basico + vac + incap + recargos + devSal;
+  const salud = ibc * pSal, pension = ibc * pPen, fsp = sal >= 4 * smmlv ? ibc * 0.01 : 0;
+  const otrasDed = ajDed.reduce((s, a) => s + Number(a.valor), 0);
+  const devengado = basico + vac + incap + recargos + auxilio + devSal + devNo, deducido = salud + pension + fsp + otrasDed;
+  return { sal, vd, diasBas, basico, vac, diasVac: dPag(r.vac), incap, incEmp, incEps, incArl, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
+    devengado, deducido, neto: devengado - deducido, noPag };
+}
+async function prenEmpresa(){
+  if(PREN.empresa && PREN.empresa.area === HOR.areaId) return PREN.empresa;
+  const { data } = await supa.from('areas').select('name, locations(name, nit, razon_social, direccion_fiscal)').eq('id', HOR.areaId).maybeSingle();
+  const l = (data && data.locations) || {};
+  PREN.empresa = { area: HOR.areaId, areaNombre: data ? data.name : '', punto: l.name || '', nit: l.nit || '', razon: l.razon_social || l.name || '', dir: l.direccion_fiscal || '' };
+  return PREN.empresa;
+}
+function prenColillaHtml(r, L, emp, per){
+  const $ = prenPesos, h = m => horNum(Math.round(m / 60 * 100) / 100), hora = L.sal / (prenPct('horas_mes', 210) || 210);
+  const fila = (c, det, v) => v ? `<tr><td>${c}</td><td class="d">${det || ''}</td><td class="v">${$(v)}</td></tr>` : '';
+  const pRn = prenPct('recargo_nocturno', 35), pFes = prenPct('recargo_festivo', 90), pDom = prenPct('recargo_dominical', 0), pHed = prenPct('extra_diurna', 25), pHen = prenPct('extra_nocturna', 75);
+  const pE = Math.max(pFes, pDom);
+  const horas = r.p.salario_fijo ? [] : [['rn', 'Recargo nocturno', pRn], ['dfd', 'Dominical o festiva diurna', pE], ['dfn', 'Dominical o festiva nocturna', pE + pRn],
+    ['hed', 'Hora extra diurna', 100 + pHed], ['hen', 'Hora extra nocturna', 100 + pHen], ['hedf', 'Extra dominical o festiva diurna', 100 + pHed + pE], ['henf', 'Extra dominical o festiva nocturna', 100 + pHen + pE]]
+    .filter(([k]) => r.min[k]);
+  // Cada tipo de hora con su valor; el último absorbe el redondeo para que el total sea igual al de la pre-nómina.
+  let resto = L.recargos;
+  const filasHoras = horas.map(([k, n, p], i) => { const v = i === horas.length - 1 ? resto : hora * r.min[k] / 60 * p / 100; resto -= v;
+    return fila(n, h(r.min[k]) + ' h × ' + horNum(p) + ' % de ' + $(hora), v); }).join('');
+  const nov = [r.incap && `${r.incap} d incapacidad`, r.vac && `${r.vac} d vacaciones`, r.permR && `${r.permR} d permiso remunerado`, r.permN && `${r.permN} d permiso no remunerado`,
+    r.calam && `${r.calam} d calamidad`, r.comp && `${r.comp} d compensatorio`, r.falta && `${r.falta} falta${r.falta > 1 ? 's' : ''}`, r.vacante && `${r.vacante} d sin contrato`].filter(Boolean).join(' · ');
+  return `<section class="col">
+    <header><div><b>${escapeHtml(emp.razon)}</b><br>NIT ${escapeHtml(emp.nit || '—')}${emp.dir ? ' · ' + escapeHtml(emp.dir) : ''}</div><div class="t"><b>Comprobante de pago</b><br>Quincena ${escapeHtml(prenTextoPeriodo(per))}</div></header>
+    <div class="pers"><div><span>Nombre</span><b>${escapeHtml(r.p.nombre)}</b></div><div><span>Cédula</span><b>${escapeHtml(r.p.documento || '—')}</b></div>
+      <div><span>Cargo</span><b>${escapeHtml(r.p.cargo || '—')}</b></div><div><span>Punto · área</span><b>${escapeHtml(emp.punto + ' · ' + emp.areaNombre)}</b></div>
+      <div><span>Salario mensual</span><b>${$(L.sal)}</b></div><div><span>Días pagados</span><b>${horNum(L.diasBas)}${L.diasVac ? ' + ' + horNum(L.diasVac) + ' vac.' : ''}</b></div></div>
+    <table><thead><tr><th>Devengado</th><th class="d">Detalle</th><th class="v">Valor</th></tr></thead><tbody>
+      ${fila('Salario básico', horNum(L.diasBas) + ' días × ' + $(L.vd), L.basico)}
+      ${fila('Vacaciones', horNum(L.diasVac) + ' días', L.vac)}
+      ${fila('Incapacidad', [L.incEmp && L.incEmp + ' d empresa', L.incEps && L.incEps + ' d EPS', L.incArl && L.incArl + ' d ARL'].filter(Boolean).join(' · '), L.incap)}
+      ${filasHoras}
+      ${fila('Auxilio de transporte', horNum(L.diasAux) + ' días', L.auxilio)}
+      ${L.ajDev.map(a => fila(escapeHtml(a.concepto), a.salarial ? 'salarial' : 'no salarial', Number(a.valor))).join('')}
+      <tr class="tot"><td colspan="2">Total devengado</td><td class="v">${$(L.devengado)}</td></tr>
+    </tbody></table>
+    <table><thead><tr><th>Deducciones</th><th class="d">Detalle</th><th class="v">Valor</th></tr></thead><tbody>
+      ${fila('Salud', horNum(prenPct('salud_pct', 4)) + ' % de ' + $(L.ibc), L.salud)}
+      ${fila('Pensión', horNum(prenPct('pension_pct', 4)) + ' % de ' + $(L.ibc), L.pension)}
+      ${fila('Fondo de solidaridad pensional', '1 % de ' + $(L.ibc), L.fsp)}
+      ${L.ajDed.map(a => fila(escapeHtml(a.concepto), '', Number(a.valor))).join('')}
+      <tr class="tot"><td colspan="2">Total deducciones</td><td class="v">${$(L.deducido)}</td></tr>
+    </tbody></table>
+    <div class="neto"><span>Neto a pagar</span><b>${$(L.neto)}</b></div>
+    <p class="nota">Horas trabajadas en la quincena: ${h(r.min.h)} h${nov ? ' · Novedades: ' + nov : ''}.${r.p.salario_fijo ? ' Salario fijo de dirección y confianza: sin horas extra ni recargos.' : ''}</p>
+    <div class="firmas"><div>Firma de la empresa</div><div>Recibí conforme</div></div>
+  </section>`;
+}
+async function prenColillas(ids){
+  const w = window.open('', '_blank'); // se abre ya para que el celular no lo bloquee
+  const d = PREN.datos, emp = await prenEmpresa();
+  const lista = d.res.filter(r => ids.includes(r.p.id) && r.sal);
+  if(!w){ showToast('El navegador bloqueó la ventana: permite las ventanas emergentes', 'warn'); return; }
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Colillas ${escapeHtml(emp.punto)} ${escapeHtml(prenTextoPeriodo(d.per))}</title><style>
+    body{font:13px/1.4 system-ui,'Segoe UI',sans-serif; color:#1a1a1a; margin:0; background:#f2f2f2;}
+    .col{background:#fff; max-width:760px; margin:16px auto; padding:22px 26px; border-radius:8px; page-break-after:always; break-after:page;}
+    header{display:flex; justify-content:space-between; gap:16px; border-bottom:2px solid #1a1a1a; padding-bottom:10px;} header .t{text-align:right;}
+    .pers{display:grid; grid-template-columns:repeat(3,1fr); gap:8px 16px; margin:12px 0;} .pers span{display:block; font-size:11px; color:#666;}
+    table{width:100%; border-collapse:collapse; margin-top:10px;} th,td{padding:5px 6px; border-bottom:1px solid #e3e3e3; text-align:left;}
+    th{font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#555;} .d{color:#555;} .v{text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums;}
+    tr.tot td{font-weight:700; border-bottom:2px solid #1a1a1a;}
+    .neto{display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding:10px 12px; background:#eef6ee; border-radius:6px; font-size:16px;} .neto b{font-size:20px;}
+    .nota{font-size:11.5px; color:#555;} .firmas{display:flex; gap:40px; margin-top:44px;} .firmas div{flex:1; border-top:1px solid #1a1a1a; padding-top:4px; font-size:11.5px; color:#555;}
+    .barra{max-width:760px; margin:16px auto 0; display:flex; gap:8px; justify-content:flex-end;} .barra button{font:inherit; padding:8px 16px; border-radius:6px; border:1px solid #1a1a1a; background:#1a1a1a; color:#fff; cursor:pointer;}
+    @media print{ body{background:#fff;} .col{margin:0; border-radius:0; max-width:none;} .barra{display:none;} }
+  </style></head><body><div class="barra"><button onclick="print()">Imprimir o guardar PDF</button></div>
+  ${lista.map(r => prenColillaHtml(r, prenLiquidar(r), emp, d.per)).join('') || '<p style="text-align:center">Nadie con salario cargado.</p>'}</body></html>`);
+  w.document.close();
+}
+async function prenCargarAjustes(){
+  const r = await supa.from('nomina_ajustes').select('*').eq('area_id', HOR.areaId).eq('desde', PREN.datos.desde).order('created_at');
+  PREN.datos.ajustes = r.error ? [] : (r.data || []); PREN.datos.ajustesError = r.error ? r.error.message : null;
+}
+function prenLiquidacionHtml(r){
+  if(!PREN.pesos || !r.sal) return '';
+  const L = prenLiquidar(r), $ = prenPesos;
+  const li = (n, v, menos) => v ? `<li><span>${n}</span><b>${menos ? '− ' : ''}${$(v)}</b></li>` : '';
+  return `<div class="pren-liq"><div class="pren-liq-col"><b class="pren-liq-tit">Liquidación de la quincena</b><ul>
+      ${li('Básico · ' + horNum(L.diasBas) + ' días', L.basico)}${li('Vacaciones', L.vac)}${li('Incapacidad', L.incap)}${li('Recargos y extras', L.recargos)}${li('Auxilio de transporte', L.auxilio)}
+      ${L.ajDev.map(a => li(escapeHtml(a.concepto), Number(a.valor))).join('')}
+      ${li('Salud', L.salud, 1)}${li('Pensión', L.pension, 1)}${li('Fondo de solidaridad', L.fsp, 1)}${L.ajDed.map(a => li(escapeHtml(a.concepto), Number(a.valor), 1)).join('')}
+      <li class="neto"><span>Neto a pagar</span><b>${$(L.neto)}</b></li></ul>
+      <button type="button" class="btn btn-ghost btn-small" data-pren-colilla="${r.p.id}">Ver colilla</button></div>
+    <div class="pren-liq-col"><b class="pren-liq-tit">Otros pagos y descuentos</b>
+      ${PREN.datos.ajustesError ? '<p class="field-help">Falta correr sql/nomina_colilla.sql.</p>' : `
+      <ul>${[...L.ajDev, ...L.ajDed].map(a => `<li><span>${escapeHtml(a.concepto)} <small>${a.tipo === 'devengado' ? (a.salarial ? 'pago salarial' : 'pago no salarial') : 'descuento'}</small></span><b>${$(Number(a.valor))}</b> <button type="button" class="btn btn-ghost btn-small" data-pren-aj-borrar="${a.id}" aria-label="Quitar ${escapeHtml(a.concepto)}">Quitar</button></li>`).join('') || '<li class="field-help">Ninguno.</li>'}</ul>
+      <form class="pren-aj" data-pren-aj="${r.p.id}">
+        <select name="tipo" aria-label="Tipo"><option value="deduccion">Descuento</option><option value="devengado">Pago salarial</option><option value="devengado-no">Pago no salarial</option></select>
+        <input name="concepto" maxlength="120" placeholder="Concepto (anticipo, préstamo, bono…)" aria-label="Concepto" required>
+        <input name="valor" type="number" min="1" step="1" inputmode="numeric" placeholder="$" aria-label="Valor" required>
+        <button class="btn btn-secondary btn-small">Agregar</button></form>`}</div></div>`;
+}
+
 function prenRender(){
   const box = document.getElementById('horSemana');
   const { per, res, festivos, semPorLunes, cerrados, lunes1, lunesN } = PREN.datos;
@@ -7781,7 +7918,8 @@ function prenRender(){
     <div class="pren-tot"><span class="field-label">Horas extra</span><b>${h2(extras)}</b><small>más de ${horNum(horJornada())} h en la semana</small></div>
     <div class="pren-tot"><span class="field-label">Horas nocturnas</span><b>${h2(noct)}</b><small>${horHoraCorta((HOR.cfg && HOR.cfg.nocturno_desde) || '19:00')} a ${horHoraCorta((HOR.cfg && HOR.cfg.nocturno_hasta) || '06:00')}</small></div>
     <div class="pren-tot"><span class="field-label">Dominicales y festivas</span><b>${h2(domf)}</b><small>${prenPct('recargo_dominical', 0) > 0 ? 'domingos y festivos' : 'solo festivos (domingo ordinario)'}</small></div>
-    ${PREN.pesos ? `<div class="pren-tot pesos"><span class="field-label">Recargos y extras</span><b>${prenPesos(res.reduce((s, r) => s + r.valor, 0))}</b><small>aparte del salario básico</small></div>` : ''}
+    ${PREN.pesos ? `<div class="pren-tot pesos"><span class="field-label">Recargos y extras</span><b>${prenPesos(res.reduce((s, r) => s + r.valor, 0))}</b><small>aparte del salario básico</small></div>
+    <div class="pren-tot pesos"><span class="field-label">Neto a pagar</span><b>${prenPesos(res.filter(r => r.sal).reduce((s, r) => s + prenLiquidar(r).neto, 0))}</b><small><button type="button" class="btn btn-accent btn-small" data-pren-colillas>Colillas de todos</button></small></div>` : ''}
   </div>`;
   // Tabla
   const cols = PREN_CATS;
@@ -7793,7 +7931,7 @@ function prenRender(){
       r.tarde && `<span class="badge neutral">${r.tarde} tarde · ${r.tardeMin} min</span>`].filter(Boolean).join('');
     const abierta = PREN.abierta === r.p.id;
     html += `<tr class="pren-fila${abierta ? ' abierta' : ''}" tabindex="0" data-pren-p="${r.p.id}" aria-expanded="${abierta}"><td><span class="pren-chev" aria-hidden="true">›</span>${escapeHtml(r.p.nombre)}${r.p.salario_fijo ? ' <span class="badge neutral">Salario fijo</span>' : ''}</td><td>${r.dias}</td>${cols.map(c => `<td>${r.min[c[0]] ? h2(r.min[c[0]]) : '<span class="pren-cero">·</span>'}</td>`).join('')}<td><div class="pren-chips">${chips || '<span class="pren-cero">·</span>'}</div></td>${PREN.pesos ? `<td>${r.p.salario_fijo ? 'Fijo' : r.sal ? prenPesos(r.valor) : '—'}</td>` : ''}</tr>`;
-    if(abierta) html += `<tr class="pren-detalle"><td colspan="${cols.length + 3 + (PREN.pesos ? 1 : 0)}"><div class="pren-dias">${r.det.map(x => prenDiaHtml(x)).join('')}</div>${PREN.pesos && r.sal ? `<p class="field-help pren-nota">Salario ${prenPesos(r.sal)} · valor hora ${prenPesos(r.sal / (prenPct('horas_mes', 210) || 210))} (salario ÷ ${horNum(prenPct('horas_mes', 210))} h).</p>` : ''}</td></tr>`;
+    if(abierta) html += `<tr class="pren-detalle"><td colspan="${cols.length + 3 + (PREN.pesos ? 1 : 0)}"><div class="pren-dias">${r.det.map(x => prenDiaHtml(x)).join('')}</div>${PREN.pesos && r.sal ? `<p class="field-help pren-nota">Salario ${prenPesos(r.sal)} · valor hora ${prenPesos(r.sal / (prenPct('horas_mes', 210) || 210))} (salario ÷ ${horNum(prenPct('horas_mes', 210))} h).</p>` : ''}${prenLiquidacionHtml(r)}</td></tr>`;
   });
   html += `<tr class="pren-total"><td>Total</td><td></td>${cols.map(c => `<td>${h2(tot(c[0]))}</td>`).join('')}<td></td>${PREN.pesos ? `<td>${prenPesos(res.reduce((s, r) => s + r.valor, 0))}</td>` : ''}</tr></tbody></table></div>`;
   html += prenSalariosHtml(res) + prenParametrosHtml();
@@ -7818,7 +7956,7 @@ function prenDiaHtml(x){
 function prenSalariosHtml(res){
   return `<details class="pren-sec"${PREN.pesos ? ' open' : ''}><summary>Salarios <span class="badge neutral">Solo admin</span></summary><div class="pren-cuerpo">
     <p class="field-help">Salario mensual básico de cada persona. Solo lo ven los admin; los líderes de horarios no. Se usa para el valor de los recargos y las horas extra.</p>
-    <div class="pren-salarios">${HOR.personal.filter(p => p.activo || PREN.datos.salarios[p.id]).map(p => `<label class="pren-sal"><span>${escapeHtml(p.nombre)}</span><input type="number" min="0" step="1000" inputmode="numeric" data-pren-sal="${p.id}" value="${PREN.datos.salarios[p.id] || ''}" placeholder="Sin cargar" aria-label="Salario de ${escapeHtml(p.nombre)}"></label>`).join('')}</div>
+    <div class="pren-salarios">${HOR.personal.filter(p => p.activo || PREN.datos.salarios[p.id]).map(p => `<label class="pren-sal"><span>${escapeHtml(p.nombre)}</span><input type="number" min="0" step="1000" inputmode="numeric" data-pren-sal="${p.id}" value="${PREN.datos.salarios[p.id] || ''}" placeholder="Sin cargar" aria-label="Salario de ${escapeHtml(p.nombre)}"><input type="text" inputmode="numeric" maxlength="15" data-pren-doc="${p.id}" value="${escapeHtml(p.documento || '')}" placeholder="Cédula" aria-label="Cédula de ${escapeHtml(p.nombre)}"></label>`).join('')}</div>
   </div></details>`;
 }
 function prenParametrosHtml(){
@@ -7833,6 +7971,11 @@ function prenParametrosHtml(){
       ${inp('recargo_dominical', 'Recargo dominical %', pDom, ' min="0" max="200"')}
       ${inp('recargo_festivo', 'Recargo festivo %', pFes, ' min="0" max="200"')}
       ${inp('horas_mes', 'Horas legales al mes (42 h × 5 = 210; valor hora = salario ÷ horas)', prenPct('horas_mes', 210), ' min="100" max="240"')}
+      ${inp('smmlv', 'Salario mínimo mensual (para auxilio, incapacidad y solidaridad)', prenPct('smmlv', 1750905), ' min="0" step="1"')}
+      ${inp('auxilio_transporte', 'Auxilio de transporte mensual (hasta 2 salarios mínimos)', prenPct('auxilio_transporte', 249095), ' min="0" step="1"')}
+      ${inp('salud_pct', 'Salud que paga la persona %', prenPct('salud_pct', 4), ' min="0" max="20" step="0.01"')}
+      ${inp('pension_pct', 'Pensión que paga la persona %', prenPct('pension_pct', 4), ' min="0" max="20" step="0.01"')}
+      ${inp('incapacidad_pct', 'Incapacidad general: se paga %', prenPct('incapacidad_pct', 66.67), ' min="0" max="100" step="0.01"')}
     </div>
     <label class="field" style="margin:10px 0 0"><span class="field-label">Nota sobre los domingos</span><input type="text" data-pren-param="nota_dominical" maxlength="300" value="${escapeHtml((HOR.cfg && HOR.cfg.nota_dominical) || '')}"${HOR.editor ? '' : ' disabled'}></label>
     <table class="hor-tabla" style="margin-top:12px"><thead><tr><th>Tipo de hora</th><th class="num">Se paga</th></tr></thead><tbody>
@@ -7955,6 +8098,14 @@ async function prenCsv(detalle){
 document.getElementById('horSemana').addEventListener('click', e => {
   if(HOR.sub !== 'prenomina' || !PREN.datos) return;
   if(e.target.closest('#prenPesos')){ PREN.pesos = !PREN.pesos; prenRender(); return; }
+  const col = e.target.closest('[data-pren-colilla],[data-pren-colillas]');
+  if(col){ prenColillas(col.dataset.prenColilla ? [col.dataset.prenColilla] : PREN.datos.res.map(r => r.p.id)); return; }
+  const qa = e.target.closest('[data-pren-aj-borrar]');
+  if(qa){ supa.from('nomina_ajustes').delete().eq('id', qa.dataset.prenAjBorrar).then(async ({ error }) => {
+      if(error){ showToast('No se pudo quitar: ' + error.message, 'danger'); return; }
+      await prenCargarAjustes(); const y = window.scrollY; prenRender(); window.scrollTo(0, y); });
+    return; }
+  if(e.target.closest('.pren-liq')) return;
   const b = e.target.closest('[data-pren]');
   if(b && b.dataset.pren === 'todos'){ prenCsvTodos(b); return; }
   if(b){
@@ -7965,6 +8116,17 @@ document.getElementById('horSemana').addEventListener('click', e => {
   }
   const f = e.target.closest('.pren-fila');
   if(f){ PREN.abierta = PREN.abierta === f.dataset.prenP ? null : f.dataset.prenP; prenRender(); }
+});
+document.getElementById('horSemana').addEventListener('submit', async e => {
+  const f = e.target.closest('[data-pren-aj]'); if(!f || HOR.sub !== 'prenomina') return;
+  e.preventDefault();
+  const t = f.elements.tipo.value, valor = Math.round(Number(f.elements.valor.value)), concepto = f.elements.concepto.value.trim();
+  if(!concepto || !(valor > 0)){ showToast('Escribe el concepto y el valor', 'warn'); return; }
+  const { error } = await supa.from('nomina_ajustes').insert({ area_id: HOR.areaId, personal_id: f.dataset.prenAj, desde: PREN.datos.desde,
+    tipo: t === 'deduccion' ? 'deduccion' : 'devengado', salarial: t === 'devengado', concepto, valor, creado_por: profile.name || session.user.email });
+  if(error){ showToast('No se pudo guardar: ' + error.message, 'danger'); return; }
+  await prenCargarAjustes(); const y = window.scrollY; prenRender(); window.scrollTo(0, y);
+  showToast('Agregado a la colilla', 'ok');
 });
 document.getElementById('horSemana').addEventListener('keydown', e => {
   const f = e.target.closest('.pren-fila'); if(!f || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -7987,6 +8149,14 @@ document.getElementById('horSemana').addEventListener('change', async e => {
     showToast('Salario guardado', 'ok');
     if(PREN.pesos){ const y = window.scrollY; prenRender(); window.scrollTo(0, y); }
     return;
+  }
+  const doc = e.target.dataset.prenDoc;
+  if(doc){
+    const v = e.target.value.replace(/[^0-9]/g, '') || null;
+    const { error } = await supa.from('horario_personal').update({ documento: v }).eq('id', doc);
+    if(error){ showToast(/documento/.test(error.message) ? 'Falta correr sql/nomina_colilla.sql' : 'No se pudo guardar: ' + error.message, 'danger'); return; }
+    const p = HOR.personal.find(x => x.id === doc); if(p) p.documento = v;
+    showToast('Cédula guardada', 'ok'); return;
   }
   const campo = e.target.dataset.prenParam;
   if(campo){
