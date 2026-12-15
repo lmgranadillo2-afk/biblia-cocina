@@ -7895,7 +7895,7 @@ function prenCalcular(d, per){
    de la pre-nómina, incapacidades, vacaciones, auxilio de transporte, otros pagos; menos salud, pensión, solidaridad y descuentos. */
 function prenLiquidar(r){
   const sal = Number(r.sal) || 0, vd = sal / 30;
-  const smmlv = prenPct('smmlv', 1750905), aux = prenPct('auxilio_transporte', 249095);
+  const val = prenValores(PREN.datos && PREN.datos.desde || horHoy(), PREN.datos && PREN.datos.cerrada), smmlv = val.smmlv, aux = val.aux;
   const pInc = prenPct('incapacidad_pct', 66.67) / 100, pSal = prenPct('salud_pct', 4) / 100, pPen = prenPct('pension_pct', 4) / 100;
   // Mes comercial de 30: la quincena vale 15 días (también la del 16 al 31 y la de febrero); cada día de ausencia descuenta 1.
   const diasPer = r.det.length || 15;
@@ -7917,7 +7917,8 @@ function prenLiquidar(r){
   const noPag = r.falta + r.permN + r.vacante, inc = incEmp + incEps + incArl + incFondo;
   const quince = aus => aus >= diasPer ? 0 : Math.max(0, 15 - aus);
   const diasBas = quince(noPag + inc + r.vac);
-  const basico = vd * diasBas, vac = vd * r.vac, incap = vIncEmp + vIncEps + vIncArl + vIncFondo;
+  const prom = r.vac && r.reglas !== 1 ? prenPromedioVac(r) : { dia: vd, quincenas: 0 };
+  const basico = vd * diasBas, vac = prom.dia * r.vac, vacProm = (prom.dia - vd) * r.vac, incap = vIncEmp + vIncEps + vIncArl + vIncFondo;
   const recargos = r.p.salario_fijo ? 0 : r.valor;
   const diasAux = quince(noPag + inc + r.vac + r.permR + r.calam + (r.reglas === 1 ? 0 : r.comp));
   const auxilio = sal && sal <= 2 * smmlv ? aux / 30 * diasAux : 0;
@@ -7928,7 +7929,7 @@ function prenLiquidar(r){
   const salud = ibc * pSal, pension = ibc * pPen, fsp = sal >= 4 * smmlv ? ibc * 0.01 : 0;
   const otrasDed = ajDed.reduce((s, a) => s + Number(a.valor), 0);
   const devengado = basico + vac + incap + recargos + auxilio + devSal + devNo, deducido = salud + pension + fsp + otrasDed;
-  return { sal, vd, diasBas, basico, vac, diasVac: r.vac, incap, incEmp, incEps, incArl, incFondo, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
+  return { sal, vd, diasBas, basico, vac, vacProm, vacDia: prom.dia, vacQuin: prom.quincenas, smmlv, aux, diasVac: r.vac, incap, incEmp, incEps, incArl, incFondo, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
     devengado, deducido, neto: devengado - deducido, noPag };
 }
 async function prenEmpresa(){
@@ -7959,7 +7960,7 @@ function prenColillaHtml(r, L, emp, per){
       <div><span>Salario mensual</span><b>${$(L.sal)}</b></div><div><span>Días pagados</span><b>${horNum(L.diasBas)}${L.diasVac ? ' + ' + horNum(L.diasVac) + ' vac.' : ''}</b></div></div>
     <table><thead><tr><th>Devengado</th><th class="d">Detalle</th><th class="v">Valor</th></tr></thead><tbody>
       ${fila('Salario básico', horNum(L.diasBas) + ' días × ' + $(L.vd), L.basico)}
-      ${fila('Vacaciones', horNum(L.diasVac) + ' días', L.vac)}
+      ${fila('Vacaciones', horNum(L.diasVac) + ' días' + (L.vacQuin ? ' × ' + $(L.vacDia) + ' (promedio diario de lo devengado en ' + L.vacQuin + ' quincena' + (L.vacQuin > 1 ? 's' : '') + ')' : ' × ' + $(L.vd)), L.vac)}
       ${fila('Incapacidad', [L.incEmp && L.incEmp + ' d empresa', L.incEps && L.incEps + ' d EPS', L.incArl && L.incArl + ' d ARL', L.incFondo && L.incFondo + ' d fondo de pensiones'].filter(Boolean).join(' · '), L.incap)}
       ${filasHoras}
       ${fila('Auxilio de transporte', horNum(L.diasAux) + ' días', L.auxilio)}
@@ -8000,8 +8001,55 @@ async function prenColillas(ids){
   w.document.close();
 }
 async function prenCargarAjustes(){
-  const r = await supa.from('nomina_ajustes').select('*').eq('area_id', HOR.areaId).eq('desde', PREN.datos.desde).order('created_at');
+  const hace12 = prenSumarDias(PREN.datos.desde, -365);
+  const [r, v, h] = await Promise.all([
+    supa.from('nomina_ajustes').select('*').eq('area_id', HOR.areaId).eq('desde', PREN.datos.desde).order('created_at'),
+    supa.from('nomina_valores_anio').select('*').order('vigente_desde'),
+    supa.from('nomina_horas_quincena').select('*').eq('area_id', HOR.areaId).gte('desde', hace12).lt('desde', PREN.datos.desde),
+  ]);
   PREN.datos.ajustes = r.error ? [] : (r.data || []); PREN.datos.ajustesError = r.error ? r.error.message : null;
+  PREN.datos.valores = v.error ? [] : (v.data || []); PREN.datos.horasHist = h.error ? [] : (h.data || []);
+  PREN.datos.faltaSqlReglas = !!(v.error || h.error);
+  if(PREN.datos.cerrada) prenGuardarHoras(PREN.datos.desde, PREN.datos.hasta, PREN.datos.res);
+}
+// Lo devengado en cada quincena cerrada, por persona: con esto se promedian las vacaciones (12 meses).
+// Al cerrar (lo hace el líder, que no ve salarios) se guardan las horas; cuando el admin o RRHH abren la pre-nómina
+// de la quincena cerrada se guarda también lo devengado en pesos (básico, vacaciones, incapacidades, recargos y
+// extras, y otros pagos salariales; sin auxilio de transporte). Así queda al día si un admin corrige algo.
+const PREN_HORAS_CAMPOS = ['rn', 'dfd', 'dfn', 'hed', 'hen', 'hedf', 'henf'];
+function prenDevengadoVac(L){ return L.basico + L.vac + L.incap + L.recargos + (L.ajDev || []).filter(a => a.salarial).reduce((t, a) => t + Number(a.valor), 0); }
+async function prenGuardarHoras(desde, hasta, res){
+  const conPesos = horVeNomina();
+  const filas = (res || []).map(r => { const f = { area_id: HOR.areaId, personal_id: r.p.id, desde, hasta, min: Object.fromEntries(PREN_HORAS_CAMPOS.map(k => [k, r.min[k] || 0])), updated_at: new Date().toISOString() };
+    if(conPesos && r.sal) f.devengado = Math.round(prenDevengadoVac(prenLiquidar(r))); return f; });
+  if(filas.length) await supa.from('nomina_horas_quincena').upsert(filas, { onConflict: 'area_id,personal_id,desde' });
+}
+// Salario mínimo y auxilio vigentes en una fecha (nomina_valores_anio). En una quincena cerrada solo cuentan los
+// valores que ya estaban cargados cuando se cerró, para que no cambie lo ya liquidado.
+function prenValores(fecha, cerrada){
+  const filas = (PREN.datos && PREN.datos.valores || []).filter(v => v.vigente_desde <= fecha && (!cerrada || !v.created_at || v.created_at <= cerrada.cerrado_at));
+  const v = filas[filas.length - 1];
+  return v ? { smmlv: Number(v.smmlv), aux: Number(v.auxilio_transporte), desde: v.vigente_desde }
+    : { smmlv: prenPct('smmlv', 1750905), aux: prenPct('auxilio_transporte', 249095), desde: null };
+}
+// Valor de un día de vacaciones: promedio diario de todo lo devengado en las quincenas cerradas de los últimos
+// 12 meses (o del tiempo que lleve, si es menos), sin auxilio de transporte; nunca menos que salario ÷ 30.
+// Una quincena cerrada sin el valor en pesos guardado se estima con el salario de hoy y sus horas guardadas.
+function prenPromedioVac(r){
+  const vd = (r.sal || 0) / 30;
+  const hist = (PREN.datos && PREN.datos.horasHist || []).filter(h => h.personal_id === r.p.id);
+  if(!hist.length || !r.sal) return { dia: vd, quincenas: 0, estimadas: 0 };
+  const vh = r.sal / (prenPct('horas_mes', 210) || 210) / 60;
+  const pRn = prenPct('recargo_nocturno', 35) / 100, pHed = prenPct('extra_diurna', 25) / 100, pHen = prenPct('extra_nocturna', 75) / 100;
+  const pE = Math.max(prenPct('recargo_festivo', 90), prenPct('recargo_dominical', 0)) / 100;
+  let estimadas = 0;
+  const total = hist.reduce((t, h) => {
+    if(h.devengado !== null && h.devengado !== undefined) return t + Number(h.devengado);
+    estimadas++; const m = h.min || {};
+    return t + vd * 15 + (r.p.salario_fijo ? 0 : vh * ((m.rn || 0) * pRn + (m.dfd || 0) * pE + (m.dfn || 0) * (pE + pRn)
+      + (m.hed || 0) * (1 + pHed) + (m.hen || 0) * (1 + pHen) + (m.hedf || 0) * (1 + pHed + pE) + (m.henf || 0) * (1 + pHen + pE)));
+  }, 0);
+  return { dia: Math.max(vd, total / (hist.length * 15)), quincenas: hist.length, estimadas };
 }
 function prenLiquidacionHtml(r){
   if(!PREN.pesos || !r.sal) return '';
@@ -8046,6 +8094,10 @@ function prenRender(){
   const fes = Object.entries(festivos).filter(([f]) => f >= horIso(per.desde) && f <= horIso(per.hasta));
   if(fes.length) avisos.push(['info', `Festivo${fes.length > 1 ? 's' : ''} en la quincena: ${fes.map(([f, n]) => `<b>${HOR_DIAS[(new Date(f + 'T12:00:00').getDay() + 6) % 7].toLowerCase()} ${Number(f.slice(8))}</b> (${escapeHtml(n)})`).join(', ')}.`]);
   if(PREN.pesos){ const sin = res.filter(r => !r.sal && r.min.h); if(sin.length) avisos.push(['warn', `Sin salario cargado: ${sin.map(r => escapeHtml(r.p.nombre)).join(', ')}. Cárgalo abajo en Salarios.`]); }
+  { const anio = new Date().getFullYear(), vals = PREN.datos.valores || [];
+    if(PREN.datos.faltaSqlReglas) avisos.push(['warn', 'Falta correr <b>sql/nomina_reglas_rrhh.sql</b> en Supabase.']);
+    else if(!vals.some(v => v.vigente_desde.startsWith(String(anio)))) avisos.push(['warn', `<b>Ya es ${anio} y no se han cargado el salario mínimo y el auxilio de ${anio}.</b> Mientras tanto se usan los anteriores. Cárgalos en Parámetros.`]);
+    else if(new Date().getMonth() === 11 && !vals.some(v => v.vigente_desde.startsWith(String(anio + 1)))) avisos.push(['info', `Cuando salga el decreto, carga en Parámetros el salario mínimo y el auxilio de ${anio + 1}: se aplicarán solos el 1 de enero.`]); }
   if(prenReglas(PREN.datos) === 1) avisos.push(['info', 'Quincena cerrada antes del cambio de reglas: se liquida como se cerró (extras por semana después de ' + horNum(horJornada()) + ' h, incapacidad y compensatorio como antes). Si se reabre, se recalcula con las reglas actuales.']);
   html += avisos.map(([t, a]) => `<div class="pren-aviso ${t}">${a}</div>`).join('');
   // Totales
@@ -8096,6 +8148,21 @@ function prenSalariosHtml(res){
     <div class="pren-salarios">${HOR.personal.filter(p => p.activo || PREN.datos.salarios[p.id]).map(p => `<label class="pren-sal"><span>${escapeHtml(p.nombre)}</span><input type="number" min="0" step="1000" inputmode="numeric" data-pren-sal="${p.id}" value="${PREN.datos.salarios[p.id] || ''}" placeholder="Sin cargar" aria-label="Salario de ${escapeHtml(p.nombre)}"><input type="text" inputmode="numeric" maxlength="15" data-pren-doc="${p.id}" value="${escapeHtml(p.documento || '')}" placeholder="Cédula" aria-label="Cédula de ${escapeHtml(p.nombre)}"></label>`).join('')}</div>
   </div></details>`;
 }
+function prenValoresHtml(){
+  const filas = (PREN.datos && PREN.datos.valores) || [], hoy = horHoy(), puede = horVeNomina();
+  const $ = v => '$' + Math.round(Number(v)).toLocaleString('es-CO');
+  return `<div class="pren-valores"><h4 style="margin:14px 0 4px">Salario mínimo y auxilio de transporte por año</h4>
+    <p class="field-help">Se aplican solos desde su fecha. Cárgalos antes del 1 de enero. Cada quincena usa los vigentes en su primer día; las cerradas no cambian.</p>
+    <table class="hor-tabla"><thead><tr><th>Desde</th><th class="num">Salario mínimo</th><th class="num">Auxilio</th><th></th></tr></thead><tbody>
+      ${filas.slice().reverse().map(v => `<tr><td>${escapeHtml(v.vigente_desde)}${v.vigente_desde > hoy ? ' <span class="badge info">próximo</span>' : ''}</td><td class="num">${$(v.smmlv)}</td><td class="num">${$(v.auxilio_transporte)}</td>
+        <td>${puede && v.vigente_desde > hoy ? `<button type="button" class="btn btn-ghost btn-small" data-pren-val-borrar="${escapeHtml(v.vigente_desde)}">Quitar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4">Todavía no hay valores cargados (se usa $1.750.905 y $249.095).</td></tr>'}
+    </tbody></table>
+    ${puede ? `<div class="pren-params" style="margin-top:8px">
+      <label class="pren-param"><span>Vigente desde</span><input type="date" id="prenValFecha" value="${new Date().getFullYear() + 1}-01-01"></label>
+      <label class="pren-param"><span>Salario mínimo mensual</span><input type="number" id="prenValMin" min="0" step="1" inputmode="numeric"></label>
+      <label class="pren-param"><span>Auxilio de transporte mensual</span><input type="number" id="prenValAux" min="0" step="1" inputmode="numeric"></label>
+    </div><button type="button" class="btn btn-secondary btn-small" data-pren-val-guardar style="margin-top:6px">Guardar valores</button>` : ''}</div>`;
+}
 function prenParametrosHtml(){
   const inp = (campo, label, val, extra) => `<label class="pren-param"><span>${label}</span><input type="number" data-pren-param="${campo}" value="${val}"${extra || ''}${HOR.editor ? '' : ' disabled'}></label>`;
   const pDom = prenPct('recargo_dominical', 0), pFes = prenPct('recargo_festivo', 90), pRn = prenPct('recargo_nocturno', 35), pHed = prenPct('extra_diurna', 25), pHen = prenPct('extra_nocturna', 75);
@@ -8108,12 +8175,11 @@ function prenParametrosHtml(){
       ${inp('recargo_dominical', 'Recargo dominical %', pDom, ' min="0" max="200"')}
       ${inp('recargo_festivo', 'Recargo festivo %', pFes, ' min="0" max="200"')}
       ${inp('horas_mes', 'Horas legales al mes (42 h × 5 = 210; valor hora = salario ÷ horas)', prenPct('horas_mes', 210), ' min="100" max="240"')}
-      ${inp('smmlv', 'Salario mínimo mensual (para auxilio, incapacidad y solidaridad)', prenPct('smmlv', 1750905), ' min="0" step="1"')}
-      ${inp('auxilio_transporte', 'Auxilio de transporte mensual (hasta 2 salarios mínimos)', prenPct('auxilio_transporte', 249095), ' min="0" step="1"')}
       ${inp('salud_pct', 'Salud que paga la persona %', prenPct('salud_pct', 4), ' min="0" max="20" step="0.01"')}
       ${inp('pension_pct', 'Pensión que paga la persona %', prenPct('pension_pct', 4), ' min="0" max="20" step="0.01"')}
       ${inp('incapacidad_pct', 'Incapacidad general días 3 a 90 (EPS): se paga %', prenPct('incapacidad_pct', 66.67), ' min="0" max="100" step="0.01"')}
     </div>
+    ${prenValoresHtml()}
     <label class="field" style="margin:10px 0 0"><span class="field-label">Nota sobre los domingos</span><input type="text" data-pren-param="nota_dominical" maxlength="300" value="${escapeHtml((HOR.cfg && HOR.cfg.nota_dominical) || '')}"${HOR.editor ? '' : ' disabled'}></label>
     <table class="hor-tabla" style="margin-top:12px"><thead><tr><th>Tipo de hora</th><th class="num">Se paga</th></tr></thead><tbody>
       <tr><td>Ordinaria nocturna</td><td class="num">+${horNum(pRn)} % de recargo</td></tr>
@@ -8123,7 +8189,7 @@ function prenParametrosHtml(){
       <tr><td>Festivo diurna / nocturna</td><td class="num">+${horNum(pFes)} % / +${horNum(pFes + pRn)} %</td></tr>
       <tr><td>Extra en festivo diurna / nocturna</td><td class="num">${horNum(100 + pHed + pFes)} % / ${horNum(100 + pHen + pFes)} %</td></tr>
     </tbody></table>
-    <p class="field-help">Horas extra por día: las que pasen de ${horNum(prenPct('extra_desde_horas_dia', 7))} h trabajadas ese día, contadas en el orden en que se trabajaron; cada hora se cuenta una sola vez. Incapacidad general: días 1 y 2 al 100 % (empresa), 3 a 90 al ${horNum(prenPct('incapacidad_pct', 66.67))} % y 91 a 180 al 50 % (EPS), 181 a 540 al 50 % (fondo de pensiones), nunca menos del mínimo diario; laboral al 100 % (ARL). El compensatorio se paga como día normal, sin auxilio de transporte. Las quincenas cerradas conservan las reglas con que se cerraron. El horario nocturno se cambia en Configuración → Reglas.</p>
+    <p class="field-help">Horas extra por día: las que pasen de ${horNum(prenPct('extra_desde_horas_dia', 7))} h trabajadas ese día, contadas en el orden en que se trabajaron; cada hora se cuenta una sola vez. Incapacidad general: días 1 y 2 al 100 % (empresa), 3 a 90 al ${horNum(prenPct('incapacidad_pct', 66.67))} % y 91 a 180 al 50 % (EPS), 181 a 540 al 50 % (fondo de pensiones), nunca menos del mínimo diario; laboral al 100 % (ARL). El compensatorio se paga como día normal, sin auxilio de transporte. Vacaciones: cada día vale el promedio diario de todo lo devengado en los últimos 12 meses (o el tiempo trabajado, si es menos), sin auxilio de transporte; nunca menos que salario ÷ 30. Las quincenas cerradas conservan las reglas con que se cerraron. El horario nocturno se cambia en Configuración → Reglas.</p>
   </div></details>`;
 }
 
@@ -8385,6 +8451,25 @@ document.getElementById('horSemana').addEventListener('change', e => {
   if(e.target.id === 'quinOk') document.querySelector('[data-quin="cerrar"]').disabled = !e.target.checked;
 });
 document.getElementById('horSemana').addEventListener('click', async e => {
+  if(HOR.sub !== 'prenomina') return;
+  const g = e.target.closest('[data-pren-val-guardar], [data-pren-val-borrar]'); if(!g) return;
+  if(g.dataset.prenValBorrar){
+    const { error } = await supa.from('nomina_valores_anio').delete().eq('vigente_desde', g.dataset.prenValBorrar);
+    if(error){ showToast('No se pudo quitar: ' + error.message, 'danger'); return; }
+  } else {
+    const fecha = document.getElementById('prenValFecha').value, min = Number(document.getElementById('prenValMin').value), aux = Number(document.getElementById('prenValAux').value);
+    if(!fecha || !(min > 0) || !(aux > 0)){ showToast('Escribe la fecha, el salario mínimo y el auxilio', 'warn'); return; }
+    if(fecha <= horHoy() && !confirm('Esa fecha ya pasó: los valores se aplican a las quincenas abiertas desde el ' + fecha + '. Las cerradas no cambian. ¿Guardar?')) return;
+    const { error } = await supa.from('nomina_valores_anio').upsert({ vigente_desde: fecha, smmlv: min, auxilio_transporte: aux, cargado_por: (profile && (profile.name || profile.email)) || '' }, { onConflict: 'vigente_desde' });
+    if(error){ showToast('No se pudo guardar: ' + (/nomina_valores_anio/.test(error.message) ? 'falta correr sql/nomina_reglas_rrhh.sql' : error.message), 'danger'); return; }
+    showToast('Valores guardados: se aplican desde el ' + fecha, 'ok');
+  }
+  const v = await supa.from('nomina_valores_anio').select('*').order('vigente_desde');
+  PREN.datos.valores = v.data || [];
+  const abierto = [...document.querySelectorAll('.pren-sec')].map(d => d.open);
+  prenRender(); document.querySelectorAll('.pren-sec').forEach((d, i) => { d.open = abierto[i]; });
+});
+document.getElementById('horSemana').addEventListener('click', async e => {
   if(HOR.sub !== 'quincena') return;
   const b = e.target.closest('[data-quin]'); if(!b || b.disabled) return;
   const per = QUIN.per;
@@ -8393,6 +8478,7 @@ document.getElementById('horSemana').addEventListener('click', async e => {
     const { error } = await supa.rpc('horario_cerrar_quincena', { p_area: HOR.areaId, p_desde: horIso(per.desde), p_hasta: horIso(per.hasta) });
     if(error){ showToast('No se pudo cerrar: ' + error.message, 'danger'); horPintarQuincena(); return; }
     showToast('Quincena cerrada. El admin ya la ve lista para la nómina.', 'ok');
+    prenCargar(per).then(d => { if(!d.error) prenGuardarHoras(d.desde, d.hasta, prenCalcular(d, per)); });
   } else if(b.dataset.quin === 'reabrir'){
     const motivo = (document.getElementById('quinMotivo').value || '').trim();
     if(!motivo){ showToast('Escribe el motivo para reabrir', 'warn'); document.getElementById('quinMotivo').focus(); return; }
