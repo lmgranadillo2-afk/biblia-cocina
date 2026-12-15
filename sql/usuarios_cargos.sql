@@ -65,6 +65,7 @@ begin
 end $$;
 
 -- Lista de la pantalla Usuarios (solo lo que quien llama puede ver y administrar).
+drop function if exists public.usuarios_listar();
 create or replace function public.usuarios_listar()
 returns table (id uuid, name text, email text, cargo text, role text, is_super_admin boolean,
                es_rrhh boolean, es_facturas boolean, es_mercadeo boolean, es_informes boolean, es_shows boolean,
@@ -83,10 +84,11 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Sedes y áreas que quien llama puede repartir.
+drop function if exists public.usuarios_sedes();
 create or replace function public.usuarios_sedes()
-returns table (location_id uuid, location_name text, slug text, area_id uuid, area_name text, modules text[])
+returns table (location_id uuid, location_name text, slug text, area_id uuid, area_name text, modules jsonb)
 language sql stable security definer set search_path = public as $$
-  select l.id, l.name, l.slug, a.id, a.name, a.modules
+  select l.id, l.name, l.slug, a.id, a.name, to_jsonb(a.modules)
   from public.locations l join public.areas a on a.location_id = l.id
   where l.id in (select public.usuarios_mis_sedes())
   order by l.name, a.created_at;
