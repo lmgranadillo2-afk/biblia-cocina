@@ -1678,23 +1678,60 @@ nav.tabs button{position:relative;}
 .pren-aviso.warn{background:var(--warn-bg); color:var(--text);} .pren-aviso.warn b{color:var(--warn);}
 .pren-aviso.info{background:var(--info-bg); color:var(--text);} .pren-aviso.info b{color:var(--info);}
 .pren-totales{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap:10px; margin:var(--space-3) 0;}
-.prop-conf{display:flex; flex-direction:column; gap:12px; margin:12px 0; padding:14px; background:var(--surface); border:1px solid var(--border); border-radius:12px;}
-.prop-campos{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px;} .prop-campos .field{margin:0;}
-.prop-listas{display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px;}
+.prop-top{display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; justify-content:space-between; margin:4px 0 12px;}
+.prop-card{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg,16px); padding:14px 16px; margin:0 0 12px;}
+.prop-periodo{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px 14px; align-items:end;} .prop-periodo .field{margin:0;}
+.prop-total input{font-size:20px; font-weight:700; border:2px solid var(--accent); min-height:48px;}
+.prop-atajos{grid-column:1 / -1;} .prop-atajos > div{display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;}
+.prop-nota{grid-column:1 / -1; margin:0; font-size:13px; color:var(--text-muted);} .prop-nota.debe,.debe{color:var(--danger);}
+.prop-chip{min-height:36px; padding:0 12px; border-radius:999px; border:1px solid var(--border); background:var(--surface); font-size:13px; cursor:pointer; color:var(--text);}
+.prop-chip[aria-pressed="true"]{background:var(--accent-soft); border-color:var(--accent); font-weight:600;}
+.prop-kpis{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:0 0 12px;}
+.prop-kpi{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:10px 14px;} .prop-kpi span{display:block; font-size:12px; color:var(--text-muted);}
+.prop-kpi b{display:block; font-size:21px; font-variant-numeric:tabular-nums; white-space:nowrap;} .prop-kpi.neg b{color:var(--danger);}
+.prop-kpi.hero{background:var(--text); border-color:var(--text); color:var(--surface);} .prop-kpi.hero span{color:color-mix(in srgb, var(--surface) 75%, transparent);}
+.prop-ajustes summary{cursor:pointer; font-weight:600; min-height:28px;} .prop-ajustes summary span{font-weight:400; font-size:13px; color:var(--text-muted); margin-left:8px;}
+.prop-ajustes[open] summary{margin-bottom:10px;}
+.prop-campos{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; max-width:420px;} .prop-campos .field{margin:0;}
+.prop-listas{display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin:10px 0;}
 .prop-lin{display:flex; gap:6px; align-items:center; margin:6px 0;} .prop-lin input{min-width:0; flex:1;} .prop-lin input[type=number]{flex:0 0 110px;}
-.prop-resumen{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:12px 0;}
-.prop-tabla-box{overflow:auto; max-height:75vh; border:1px solid var(--border); border-radius:12px; margin-top:12px;}
+.prop-acciones{display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:flex-end; margin:0 0 8px;}
+.prop-filtros{display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:center; margin:4px 0 10px;}
+.prop-chips{display:flex; flex-wrap:wrap; gap:6px;} #propBuscar{min-height:40px; min-width:220px; max-width:320px;}
+.prop-tabla-box{overflow:auto; max-height:72vh; border:1px solid var(--border); border-radius:14px; background:var(--surface);}
 .prop-tabla{border-collapse:separate; border-spacing:0; font-size:12.5px; font-variant-numeric:tabular-nums; min-width:100%;}
-.prop-tabla th,.prop-tabla td{padding:5px 7px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap;}
-.prop-tabla .l{text-align:left;} .prop-tabla thead th{position:sticky; top:0; background:var(--surface-2,var(--surface)); z-index:1; font-size:11.5px;}
-.prop-tabla tbody th{position:sticky; left:0; background:var(--surface); z-index:1; font-weight:500;}
-.prop-tabla tfoot td{font-weight:700; background:var(--surface-2,var(--surface)); position:sticky; bottom:0;}
-.prop-tabla td button{background:none; border:0; font:inherit; color:inherit; padding:2px 4px; min-width:38px; min-height:28px; cursor:pointer; border-radius:6px;}
-.prop-tabla td button:hover{outline:1px solid var(--border-strong);}
-.prop-tabla td.desc{background:var(--info-bg,#e8eef4);} .prop-tabla td.nuevo{background:var(--ok-bg);} .prop-tabla td.nov{color:var(--text-muted); font-size:11px;}
-.prop-tabla td.pierde{background:var(--danger-bg,#fdecea); color:var(--danger); text-decoration:line-through;}
-.prop-tabla tr.fuera th,.prop-tabla tr.fuera td{color:var(--text-muted); background:var(--surface-2,var(--surface));}
-.prop-tabla tr.fijo td,.prop-tabla tr.fijo th{background:var(--surface-2,var(--surface));} .prop-tabla td.info{font-size:11.5px; white-space:normal; min-width:220px;}
+.prop-tabla th,.prop-tabla td{padding:3px 2px; border-bottom:1px solid var(--surface-2); text-align:center; white-space:nowrap;}
+.prop-tabla .n{text-align:right; padding:6px 10px;} .prop-tabla .l{text-align:left;}
+.prop-tabla thead th{position:sticky; top:0; background:var(--surface-2); z-index:2; font-size:11px; color:var(--text-muted); font-weight:600; padding:7px 4px;}
+.prop-tabla thead th small{display:block; font-weight:500;} .prop-tabla thead th.fest{color:var(--danger);}
+.prop-tabla tbody th{position:sticky; left:0; background:var(--surface); z-index:1; font-weight:400; padding:6px 10px; min-width:200px; max-width:260px;}
+.prop-tabla thead th.l{left:0; z-index:3;} .prop-tabla tfoot th{left:0; z-index:3; position:sticky;}
+.prop-tabla tfoot td,.prop-tabla tfoot th{position:sticky; bottom:0; background:var(--surface-2); font-weight:700; padding:8px 4px; border-bottom:0;}
+.prop-tabla .neto{position:sticky; right:0; background:var(--surface-2); box-shadow:-1px 0 0 var(--border); z-index:1;} .prop-tabla thead .neto,.prop-tabla tfoot .neto{z-index:3;}
+.prop-tabla td.neto b{color:var(--ok);} .prop-tabla td.neg{color:var(--danger);} .prop-tabla small.debe{display:block; font-size:11px;}
+.prop-tabla th[scope=row]{display:table-cell;} .prop-tabla th[scope=row] > *{vertical-align:middle;}
+.prop-av{display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--accent-soft); color:var(--text); font-size:11px; font-weight:700; margin-right:8px;}
+.prop-nom{display:inline-flex; flex-direction:column; max-width:210px; white-space:normal; line-height:1.25;} .prop-nom small{color:var(--text-muted); font-size:11px;}
+.prop-tag{display:inline-block; width:max-content; font-size:10.5px; padding:1px 7px; border-radius:999px; background:var(--surface-2); color:var(--text-muted); margin:2px 0;}
+.prop-tag.ok{background:var(--ok-bg); color:var(--ok);} .prop-tag.no{background:var(--danger-bg); color:var(--danger);}
+.prop-tag.cxc{background:var(--info-bg); color:var(--info); margin-right:8px;} .prop-tag.inv{background:var(--warn-bg); color:var(--warn); margin-right:8px;}
+.prop-link{background:none; border:0; padding:2px 0; color:var(--text-muted); text-decoration:underline; font-size:11px; cursor:pointer; text-align:left; width:max-content;}
+.prop-c{display:inline-flex; align-items:center; justify-content:center; min-width:38px; height:30px; padding:0 4px; border-radius:8px; border:0; font:inherit; font-size:12px; color:var(--text); background:transparent;}
+button.prop-c{cursor:pointer;} button.prop-c:hover{outline:2px solid var(--border-strong);}
+.prop-c.h{background:color-mix(in srgb, var(--accent) var(--i), var(--surface));} .prop-c.h[data-fuerte]{color:var(--accent-text); font-weight:600;}
+.prop-c.cero{color:var(--text-dim,#8A7D68);} .prop-c.desc{background:var(--info-bg); color:var(--info);}
+.prop-c.nov{background:var(--surface-2); color:var(--text-muted); font-size:10px; font-weight:600;}
+.prop-c.pierde{background:var(--danger-bg); color:var(--danger); text-decoration:line-through;} .prop-c.nuevo{box-shadow:inset 0 -3px 0 var(--ok);}
+.prop-tabla tr.fuera th,.prop-tabla tr.fuera td{opacity:.6;} .prop-tabla tr.fijo th,.prop-tabla tr.fijo td{background:var(--surface-2);}
+.prop-ley{display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--text-muted); margin:8px 0 14px;}
+.prop-ley i{display:inline-block; width:14px; height:14px; border-radius:4px; vertical-align:-2px; margin-right:4px;}
+.prop-ley i.h{background:color-mix(in srgb, var(--accent) 45%, var(--surface));} .prop-ley i.desc{background:var(--info-bg);} .prop-ley i.nov{background:var(--surface-2);}
+.prop-ley i.pierde{background:var(--danger-bg);} .prop-ley i.nuevo{box-shadow:inset 0 -3px 0 var(--ok); background:var(--surface);}
+.prop-h{margin:0 0 10px; font-size:17px;} .prop-h span{font-weight:400; font-size:13px; color:var(--text-muted); margin-left:6px;}
+.prop-cob-form{display:grid; grid-template-columns:130px minmax(200px,2fr) 140px minmax(200px,2fr) auto; gap:10px; align-items:end;} .prop-cob-form .field{margin:0;}
+@media (max-width:900px){ .prop-cob-form{grid-template-columns:1fr 1fr;} .prop-cob-form .grande{grid-column:1 / -1;} }
+.prop-cob-lista{list-style:none; margin:10px 0 0; padding:0;} .prop-cob-lista li{display:flex; justify-content:space-between; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--surface-2); font-size:14px;}
+.prop-cob-v{display:flex; gap:10px; align-items:center; white-space:nowrap;} .prop-cob-v b{color:var(--danger);}
 .pren-tot{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:12px 14px; display:flex; flex-direction:column; gap:2px;}
 .pren-tot.pesos{border-color:var(--accent);}
 .pren-tot b{font:600 22px 'IBM Plex Mono',monospace; font-variant-numeric:tabular-nums;}
@@ -7930,12 +7967,13 @@ function prenCalcular(d, per){
   }).filter(r => r.min.h || r.incap || r.vac || r.permR || r.permN || r.calam || r.comp || r.falta || r.p.activo);
 }
 
-/* ---------- PROPINAS POR HORAS (sql/propinas.sql) ----------
-   Por punto y por período que define RRHH. Bolsa = total × % − montos fijos, repartida por horas: las trabajadas
+/* ---------- PROPINAS POR HORAS (sql/propinas.sql) · solo Recursos humanos ----------
+   Por punto y por período (fechas que define RRHH). Bolsa = total × % − montos fijos, repartida por horas: las trabajadas
    + 7 h por descanso (o festivo sin turno). Incapacidad, licencias, faltas y otras novedades: 0 h. Si la persona pierde
    la propina de un día (marca de RRHH, con motivo): 0 h ese día. Los primeros días desde su fecha de ingreso: al 50 %.
+   Después se descuentan los cobros puestos a mano (CxC e Inventario), a una persona o a toda un área por horas.
    Las propinas no son salario (Ley 1935 de 2018). Al cerrar el período se guarda una foto del reparto. */
-const PROP = { periodos: [], sel: null, marcas: [], horas: null, horasDe: '', error: '' };
+const PROP = { periodos: [], sel: null, marcas: [], cobros: [], horas: null, horasDe: '', error: '', area: '', q: '', fc: { tipo: 'cxc', dest: '', valor: '', concepto: '' } };
 function propDias(p){ const out = []; for(let d = p.desde; d <= p.hasta && out.length < 63; d = prenSumarDias(d, 1)) out.push(d); return out; }
 function propDiaTxt(iso){ const f = new Date(iso + 'T12:00:00'); return HOR_DIAS[(f.getDay() + 6) % 7].slice(0, 3) + ' ' + f.getDate() + ' ' + f.toLocaleDateString('es-CO', { month: 'short' }).replace('.', ''); }
 async function propCargarPeriodos(){
@@ -7947,7 +7985,7 @@ async function propCargarPeriodos(){
 // Horas de cada persona del punto, día por día, con el mismo cálculo de la pre-nómina (todas las áreas con Horarios).
 async function propCargarHoras(p){
   const guardado = { areaId: HOR.areaId, cfg: HOR.cfg, estaciones: HOR.estaciones, personal: HOR.personal, turnos: HOR.turnos };
-  const filas = [];
+  const filas = []; PROP.fest = {};
   try {
     const { data: areas, error } = await supa.from('areas').select('id, name, modules').eq('location_id', p.location_id).order('created_at');
     if(error) throw new Error(error.message);
@@ -7966,6 +8004,7 @@ async function propCargarHoras(p){
       prenCalcular(datos, per).forEach(r => {
         const dias = {}, tipo = {};
         r.det.forEach(x => {
+          if(x.fest) PROP.fest[x.iso] = x.fest;
           const pagado = x.tipo === 'desc' || (x.tipo === 'vacio' && x.fest);
           dias[x.iso] = x.tipo === 'turno' ? Math.round(x.min / 60 * 10000) / 10000 : pagado ? 7 : 0;
           tipo[x.iso] = x.tipo === 'desc' ? 'desc' : x.tipo === 'nov' ? (HOR_TIPOS_CORTO[x.x.nov.tipo] || 'NOV') : x.tipo === 'falta' ? 'FALTA' : (x.tipo === 'vacio' && x.fest) ? 'desc' : '';
@@ -7976,7 +8015,7 @@ async function propCargarHoras(p){
   } finally { Object.assign(HOR, guardado); }
   return filas;
 }
-function propCalcular(p, horas, marcas){
+function propCalcular(p, horas, marcas, cobros){
   const dias = propDias(p), nIng = Number(p.ingreso_dias) || 0;
   const fuera = new Map(marcas.filter(m => !m.fecha).map(m => [m.personal_id, m]));
   const pierde = new Map(marcas.filter(m => m.fecha).map(m => [m.personal_id + '|' + m.fecha, m]));
@@ -7990,18 +8029,39 @@ function propCalcular(p, horas, marcas){
     });
     if(celdas.some(c => c.nuevo && c.base)) info.unshift('50 % por ingreso (' + nIng + ' días)');
     if(fm) info.unshift('No participa: ' + (fm.motivo || 'sin motivo'));
-    return { id: h.id, nombre: h.nombre, area: h.area, celdas, fuera: !!fm, info: info.join(' · '), th: celdas.reduce((t, c) => t + c.v, 0) };
+    return { id: h.id, nombre: h.nombre, area: h.area, celdas, fuera: !!fm, nuevo: celdas.some(c => c.nuevo && c.base), info, th: celdas.reduce((t, c) => t + c.v, 0) };
   });
   (p.horas_fijas || []).forEach((f, i) => { const hd = Number(f.horas_dia) || 0;
-    filas.push({ id: 'fija' + i, fija: true, nombre: f.nombre || 'Sin nombre', area: f.area || '', info: hd + ' h fijas por día',
+    filas.push({ id: 'fija' + i, fija: true, nombre: f.nombre || 'Sin nombre', area: f.area || '', info: [hd + ' h fijas por día'],
       celdas: dias.map(iso => ({ iso, base: hd, v: hd, tipo: '' })), th: hd * dias.length }); });
   const fijos = (p.fijos || []).map(f => ({ nombre: f.nombre || 'Sin nombre', valor: Math.round(Number(f.valor) || 0) }));
   const repartir = Math.round((Number(p.total) || 0) * (Number(p.pct) || 0) / 100), sumFijos = fijos.reduce((t, f) => t + f.valor, 0);
   const bolsa = Math.max(0, repartir - sumFijos), th = filas.reduce((t, f) => t + f.th, 0), vh = th ? bolsa / th : 0;
-  filas.forEach(f => { f.th = Math.round(f.th * 100) / 100; f.pagar = Math.round(f.th * vh); });
+  filas.forEach(f => { f.th = Math.round(f.th * 100) / 100; f.pagar = Math.round(f.th * vh); f.cxc = 0; f.inv = 0; });
+  // Cobros: a una persona, o a toda un área repartido según las horas de cada uno (el último se lleva el redondeo).
+  const lineas = (cobros || []).map(c => {
+    const k = c.tipo === 'cxc' ? 'cxc' : 'inv';
+    if(c.personal_id){ const f = filas.find(x => x.id === c.personal_id); if(f){ f[k] += Number(c.valor); f.info.push((c.tipo === 'cxc' ? 'CxC ' : 'Inventario ') + prenPesos(c.valor) + (c.concepto ? ': ' + c.concepto : '')); }
+      return { ...c, destino: f ? f.nombre : 'Persona que ya no está', aplica: !!f }; }
+    const g = filas.filter(x => x.area === c.area && x.th > 0), hh = g.reduce((t, x) => t + x.th, 0);
+    let resto = Number(c.valor);
+    g.forEach((x, i) => { const parte = i === g.length - 1 ? resto : Math.round(Number(c.valor) * x.th / hh); resto -= parte; x[k] += parte;
+      x.info.push((c.tipo === 'cxc' ? 'CxC ' : 'Inventario ') + prenPesos(parte) + ' (parte de ' + prenPesos(c.valor) + (c.concepto ? ', ' + c.concepto : '') + ')'); });
+    return { ...c, destino: 'Toda el área ' + c.area + ' (por horas)', aplica: g.length > 0 };
+  });
+  filas.forEach(f => { const n = f.pagar - f.cxc - f.inv; f.neto = Math.max(0, n); f.debe = n < 0 ? -n : 0; f.info = f.info.join(' · '); });
   const totDia = dias.map((iso, k) => Math.round(filas.reduce((t, f) => t + f.celdas[k].v, 0) * 100) / 100);
-  return { dias, filas, fijos, total: Number(p.total) || 0, pct: Number(p.pct) || 0, repartir, sumFijos, bolsa, th: Math.round(th * 100) / 100, vh, totDia,
-    pagado: filas.reduce((t, f) => t + f.pagar, 0) + sumFijos };
+  const sum = k => filas.reduce((t, f) => t + f[k], 0);
+  return { dias, filas, fijos, cobros: lineas, total: Number(p.total) || 0, pct: Number(p.pct) || 0, repartir, sumFijos, bolsa, th: Math.round(th * 100) / 100, vh, totDia,
+    pagado: sum('pagar') + sumFijos, tCxc: sum('cxc'), tInv: sum('inv'), tNeto: sum('neto'), tDebe: sum('debe') };
+}
+function propAtajos(p){
+  const ult = PROP.periodos.find(x => x.id !== p.id && x.hasta < p.desde), hoy = horHoy(), y = +hoy.slice(0, 4), m = +hoy.slice(5, 7);
+  const mes = (yy, mm) => yy + '-' + String(mm).padStart(2, '0'), fin = (yy, mm) => horIso(new Date(yy, mm, 0));
+  const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1];
+  const out = [['Quincena 1–15', mes(y, m) + '-01', mes(y, m) + '-15'], ['Quincena 16–fin', mes(y, m) + '-16', fin(y, m)], ['16–fin mes pasado', mes(py, pm) + '-16', fin(py, pm)]];
+  if(ult) out.unshift(['14 días después del anterior', prenSumarDias(ult.hasta, 1), prenSumarDias(ult.hasta, 14)]);
+  return out;
 }
 async function horPintarPropinas(recargar){
   const box = document.getElementById('horSemana');
@@ -8009,99 +8069,174 @@ async function horPintarPropinas(recargar){
   if(recargar !== false){ box.innerHTML = '<div class="empty-note">Cargando...</div>'; await propCargarPeriodos(); }
   if(PROP.error){ box.innerHTML = `<div class="empty-note">${escapeHtml(PROP.error)}</div>`; return; }
   const p = PROP.periodos.find(x => x.id === PROP.sel);
-  const barra = `<div class="hor-bar pren-controles">
-    <div class="field" style="margin:0"><label class="field-label" for="propPeriodo">Período de propinas · ${escapeHtml(currentLocation.name)}</label>
+  const elegir = `<div class="prop-top"><div class="field" style="margin:0"><label class="field-label" for="propPeriodo">Período de propinas · ${escapeHtml(currentLocation.name)}</label>
       <select id="propPeriodo">${PROP.periodos.map(x => `<option value="${x.id}"${x.id === PROP.sel ? ' selected' : ''}>${escapeHtml(propDiaTxt(x.desde) + ' – ' + propDiaTxt(x.hasta))}${x.estado === 'cerrado' ? ' · cerrado' : ''}</option>`).join('') || '<option value="">Sin períodos</option>'}</select></div>
-    <div class="hor-acciones"><button type="button" class="btn btn-accent btn-small" data-prop="nuevo">+ Nuevo período</button></div></div>`;
-  if(!p){ box.innerHTML = barra + '<div class="empty-note">Todavía no hay períodos de propinas en este punto. Crea el primero: RRHH define las fechas y pone el total.</div>'; return; }
-  const abierto = p.estado !== 'cerrado';
+    <button type="button" class="btn btn-secondary btn-small" data-prop="nuevo">+ Nuevo período</button></div>`;
+  if(!p){ box.innerHTML = elegir + '<div class="empty-note">Todavía no hay períodos de propinas en este punto. Crea el primero: escoges las fechas y pones el total.</div>'; return; }
+  const abierto = p.estado !== 'cerrado', dis = abierto ? '' : 'disabled';
   let calc;
   if(abierto){
-    box.innerHTML = barra + '<div class="empty-note">Calculando las horas del punto...</div>';
+    box.innerHTML = elegir + '<div class="empty-note">Calculando las horas del punto...</div>';
     const clave = p.id + '|' + p.desde + '|' + p.hasta;
     try {
       if(recargar !== false || PROP.horasDe !== clave || !PROP.horas){ PROP.horas = await propCargarHoras(p); PROP.horasDe = clave; }
-      const m = await supa.from('propina_marcas').select('*').eq('periodo_id', p.id);
+      const [m, c] = await Promise.all([supa.from('propina_marcas').select('*').eq('periodo_id', p.id), supa.from('propina_cobros').select('*').eq('periodo_id', p.id).order('at')]);
       if(m.error) throw new Error(m.error.message);
-      PROP.marcas = m.data || [];
-    } catch(err){ box.innerHTML = barra + `<div class="empty-note">No se pudieron calcular las horas: ${escapeHtml(err.message)}</div>`; return; }
+      if(c.error) throw new Error(/propina_cobros/.test(c.error.message) ? 'falta correr de nuevo sql/propinas.sql (cobros)' : c.error.message);
+      PROP.marcas = m.data || []; PROP.cobros = c.data || [];
+    } catch(err){ box.innerHTML = elegir + `<div class="empty-note">No se pudieron calcular las horas: ${escapeHtml(err.message)}</div>`; return; }
     if(PROP.sel !== p.id) return;
-    calc = propCalcular(p, PROP.horas, PROP.marcas);
+    calc = propCalcular(p, PROP.horas, PROP.marcas, PROP.cobros); calc.fest = { ...(PROP.fest || {}) };
   } else calc = p.resultado;
   PROP.calc = calc;
+  const nDias = calc.dias.length;
+  // 1) Período: fechas y total (se guardan al cambiar)
+  const periodo = `<div class="prop-card prop-periodo">
+    <div class="field"><label class="field-label" for="propDesde">Desde</label><input type="date" id="propDesde" value="${p.desde}" ${dis}></div>
+    <div class="field"><label class="field-label" for="propHasta">Hasta</label><input type="date" id="propHasta" value="${p.hasta}" ${dis}></div>
+    <div class="field prop-total"><label class="field-label" for="propTotal">Total de propinas del período</label><input type="number" inputmode="numeric" id="propTotal" value="${Number(p.total) || ''}" placeholder="$ 0" ${dis}></div>
+    ${abierto ? `<div class="prop-atajos"><span class="field-label">Atajos de fechas</span><div>${propAtajos(p).map(a => `<button type="button" class="prop-chip" data-prop-rango="${a[1]}|${a[2]}" aria-pressed="${p.desde === a[1] && p.hasta === a[2]}">${a[0]}</button>`).join('')}</div></div>` : ''}
+    <p class="prop-nota">${escapeHtml(propDiaTxt(p.desde))} a ${escapeHtml(propDiaTxt(p.hasta))} · ${nDias} días${abierto ? ' · las fechas y el total se guardan solos al cambiarlos' : ''}</p></div>`;
+  // 2) Números grandes
+  const k = (t, v, cls) => `<div class="prop-kpi${cls ? ' ' + cls : ''}"><span>${t}</span><b>${v}</b></div>`;
+  const kpis = `<div class="prop-kpis">${k('Total propinas', prenPesos(calc.total))}${k(horNum(calc.pct) + ' % a repartir', prenPesos(calc.repartir))}${k('Montos fijos', '−' + prenPesos(calc.sumFijos))}
+    ${k('Bolsa por horas', prenPesos(calc.bolsa))}${k('Horas', horNum(calc.th))}${k('Cobros CxC + inventario', '−' + prenPesos(calc.tCxc + calc.tInv), 'neg')}${k('Valor por hora', prenPesos(calc.vh), 'hero')}</div>`;
+  // 3) Ajustes del período (plegable)
   const lista = (arr, tipo) => (arr || []).map((f, i) => `<div class="prop-lin" data-prop-${tipo}="${i}">
-      <input type="text" value="${escapeHtml(f.nombre || '')}" placeholder="Nombre" aria-label="Nombre" ${abierto ? '' : 'disabled'}>
-      ${tipo === 'fijo' ? `<input type="number" inputmode="numeric" value="${Number(f.valor) || ''}" placeholder="Valor" aria-label="Valor" ${abierto ? '' : 'disabled'}>`
-        : `<input type="text" value="${escapeHtml(f.area || '')}" placeholder="Área" aria-label="Área" ${abierto ? '' : 'disabled'}><input type="number" step="0.5" value="${Number(f.horas_dia) || ''}" placeholder="h/día" aria-label="Horas por día" ${abierto ? '' : 'disabled'}>`}
-      ${abierto ? `<button type="button" class="btn btn-ghost btn-small" data-prop="quitar-${tipo}" data-i="${i}" aria-label="Quitar">Quitar</button>` : ''}</div>`).join('');
-  const conf = `<div class="prop-conf">
-    <div class="prop-campos">
-      <div class="field"><label class="field-label" for="propDesde">Desde</label><input type="date" id="propDesde" value="${p.desde}" ${abierto ? '' : 'disabled'}></div>
-      <div class="field"><label class="field-label" for="propHasta">Hasta</label><input type="date" id="propHasta" value="${p.hasta}" ${abierto ? '' : 'disabled'}></div>
-      <div class="field"><label class="field-label" for="propTotal">Total de propinas del período</label><input type="number" inputmode="numeric" id="propTotal" value="${Number(p.total) || ''}" placeholder="0" ${abierto ? '' : 'disabled'}></div>
-      <div class="field"><label class="field-label" for="propPct">% que se reparte</label><input type="number" step="0.5" id="propPct" value="${Number(p.pct)}" ${abierto ? '' : 'disabled'}></div>
-      <div class="field"><label class="field-label" for="propIng">Días al 50 % por ingreso</label><input type="number" id="propIng" value="${Number(p.ingreso_dias) || 0}" ${abierto ? '' : 'disabled'}></div>
-    </div>
-    <div class="prop-listas">
-      <div><span class="field-label">Montos fijos (salen antes de repartir)</span>${lista(p.fijos, 'fijo')}${abierto ? '<button type="button" class="btn btn-ghost btn-small" data-prop="mas-fijo">+ Monto fijo</button>' : ''}</div>
-      <div><span class="field-label">Personas con horas fijas por día</span>${lista(p.horas_fijas, 'hfija')}${abierto ? '<button type="button" class="btn btn-ghost btn-small" data-prop="mas-hfija">+ Persona</button>' : ''}</div>
-    </div>
-    ${abierto ? '<div class="hor-acciones"><button type="button" class="btn btn-accent btn-small" data-prop="guardar">Guardar y recalcular</button><button type="button" class="btn btn-ghost btn-small" data-prop="borrar">Eliminar período</button></div>' : ''}
-  </div>`;
-  const tot = (t, v, cls) => `<div class="pren-tot${cls ? ' ' + cls : ''}"><span class="field-label">${t}</span><b>${v}</b></div>`;
-  const resumen = `<div class="prop-resumen">${tot('Total propinas', prenPesos(calc.total))}${tot(horNum(calc.pct) + ' % a repartir', prenPesos(calc.repartir))}${tot('Montos fijos', '−' + prenPesos(calc.sumFijos))}
-    ${tot('Bolsa por horas', prenPesos(calc.bolsa))}${tot('Horas', horNum(calc.th))}${tot('Valor por hora', prenPesos(calc.vh), 'ok')}</div>`;
+      <input type="text" value="${escapeHtml(f.nombre || '')}" placeholder="Nombre" aria-label="Nombre" ${dis}>
+      ${tipo === 'fijo' ? `<input type="number" inputmode="numeric" value="${Number(f.valor) || ''}" placeholder="Valor" aria-label="Valor" ${dis}>`
+        : `<input type="text" value="${escapeHtml(f.area || '')}" placeholder="Área" aria-label="Área" ${dis}><input type="number" step="0.5" value="${Number(f.horas_dia) || ''}" placeholder="h/día" aria-label="Horas por día" ${dis}>`}
+      ${abierto ? `<button type="button" class="btn btn-ghost btn-small" data-prop="quitar-${tipo}" data-i="${i}">Quitar</button>` : ''}</div>`).join('');
+  const ajustes = `<details class="prop-card prop-ajustes"${PROP.ajAbierto ? ' open' : ''}><summary>Ajustes del período <span>${horNum(calc.pct)} % · ${calc.fijos.length} montos fijos · ${(p.horas_fijas || []).length} con horas fijas · ${Number(p.ingreso_dias) || 0} días al 50 % por ingreso</span></summary>
+    <div class="prop-campos"><div class="field"><label class="field-label" for="propPct">% que se reparte</label><input type="number" step="0.5" id="propPct" value="${Number(p.pct)}" ${dis}></div>
+      <div class="field"><label class="field-label" for="propIng">Días al 50 % por ingreso</label><input type="number" id="propIng" value="${Number(p.ingreso_dias) || 0}" ${dis}></div></div>
+    <div class="prop-listas"><div><span class="field-label">Montos fijos (salen antes de repartir)</span>${lista(p.fijos, 'fijo')}${abierto ? '<button type="button" class="btn btn-ghost btn-small" data-prop="mas-fijo">+ Monto fijo</button>' : ''}</div>
+      <div><span class="field-label">Personas con horas fijas por día</span>${lista(p.horas_fijas, 'hfija')}${abierto ? '<button type="button" class="btn btn-ghost btn-small" data-prop="mas-hfija">+ Persona</button>' : ''}</div></div>
+    ${abierto ? '<div class="hor-acciones"><button type="button" class="btn btn-accent btn-small" data-prop="guardar">Guardar ajustes</button><button type="button" class="btn btn-ghost btn-small" data-prop="borrar">Eliminar período</button></div>' : ''}</details>`;
+  // 4) Filtros + tabla con mapa de calor
+  const areas = [...new Set(calc.filas.map(f => f.area).filter(Boolean))];
+  if(PROP.area && !areas.includes(PROP.area)) PROP.area = '';
+  const filtros = `<div class="prop-filtros"><div class="prop-chips" role="group" aria-label="Área">${['', ...areas].map(a => `<button type="button" class="prop-chip" data-prop-area="${escapeHtml(a)}" aria-pressed="${PROP.area === a}">${escapeHtml(a || 'Todas')}</button>`).join('')}</div>
+    <input type="search" id="propBuscar" placeholder="Buscar persona" aria-label="Buscar persona" value="${escapeHtml(PROP.q)}"></div>`;
+  const q = PROP.q.trim().toLowerCase();
+  const vis = calc.filas.filter(f => (!PROP.area || f.area === PROP.area) && (!q || f.nombre.toLowerCase().includes(q)));
+  const iniciales = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
   const celda = (f, c) => {
-    const txt = c.tipo && c.tipo !== 'desc' && !c.base ? c.tipo : horNum(Math.round(c.v * 100) / 100);
-    const cls = [c.pierde ? 'pierde' : '', c.tipo === 'desc' ? 'desc' : '', c.nuevo ? 'nuevo' : '', c.tipo && c.tipo !== 'desc' && !c.base ? 'nov' : ''].filter(Boolean).join(' ');
-    const tit = c.pierde ? 'Pierde la propina de este día. Toca para devolvérsela.' : c.tipo === 'desc' ? 'Descanso: cuenta 7 h' : c.nuevo ? 'Ingreso nuevo: al 50 %' : 'Toca para quitarle la propina de este día';
-    return abierto && !f.fija && !f.fuera ? `<td class="${cls}"><button type="button" data-prop-dia="${f.id}|${c.iso}" title="${tit}">${escapeHtml(txt)}</button></td>` : `<td class="${cls}" title="${tit}">${escapeHtml(txt)}</td>`;
+    const nov = c.tipo && c.tipo !== 'desc' && !c.base;
+    const txt = nov ? c.tipo : horNum(Math.round((c.pierde ? c.base : c.v) * 100) / 100);
+    const cls = c.pierde ? 'pierde' : nov ? 'nov' : c.tipo === 'desc' ? 'desc' : c.v ? 'h' : 'cero';
+    const st = cls === 'h' ? ` style="--i:${Math.min(70, Math.round(10 + c.v * 4.5))}%"${c.v > 11 ? ' data-fuerte' : ''}` : '';
+    const tit = c.pierde ? 'Pierde la propina de este día. Toca para devolvérsela.' : c.tipo === 'desc' ? 'Descanso: cuenta 7 h' : nov ? 'Novedad: no cuenta' : c.nuevo ? 'Ingreso nuevo: al 50 %' : 'Toca para quitarle la propina de este día';
+    const extra = c.nuevo && !c.pierde ? ' nuevo' : '';
+    return abierto && !f.fija && !f.fuera ? `<td><button type="button" class="prop-c ${cls}${extra}"${st} data-prop-dia="${f.id}|${c.iso}" title="${tit}">${escapeHtml(txt)}</button></td>`
+      : `<td><span class="prop-c ${cls}${extra}"${st} title="${tit}">${escapeHtml(txt)}</span></td>`;
   };
   const tabla = `<div class="prop-tabla-box"><table class="prop-tabla">
-    <thead><tr><th scope="col" class="l">Persona</th><th scope="col" class="l">Área</th>${calc.dias.map(iso => `<th scope="col">${escapeHtml(propDiaTxt(iso))}</th>`).join('')}<th scope="col">Horas</th><th scope="col">A pagar</th><th scope="col" class="l">Información</th></tr></thead>
-    <tbody>${calc.filas.map(f => `<tr class="${f.fuera ? 'fuera' : ''}"><th scope="row" class="l">${escapeHtml(f.nombre)}</th><td class="l">${escapeHtml(f.area)}</td>${f.celdas.map(c => celda(f, c)).join('')}
-      <td><b>${horNum(f.th)}</b></td><td><b>${prenPesos(f.pagar)}</b></td><td class="l info">${escapeHtml(f.info || '')}${abierto && !f.fija ? ` <button type="button" class="btn btn-ghost btn-small" data-prop-fuera="${f.id}">${f.fuera ? 'Vuelve a participar' : 'No participa'}</button>` : ''}</td></tr>`).join('')}
-    ${calc.fijos.map(x => `<tr class="fijo"><th scope="row" class="l">${escapeHtml(x.nombre)}</th><td class="l">Monto fijo</td>${calc.dias.map(() => '<td></td>').join('')}<td></td><td><b>${prenPesos(x.valor)}</b></td><td class="l info">Fijo</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td class="l">Total</td><td></td>${calc.totDia.map(t => `<td>${horNum(t)}</td>`).join('')}<td>${horNum(calc.th)}</td><td>${prenPesos(calc.pagado)}</td><td class="l">${Math.abs(calc.pagado - calc.repartir) > 2 ? 'Diferencia por redondeo: ' + prenPesos(calc.pagado - calc.repartir) : ''}</td></tr></tfoot>
-  </table></div>`;
-  const estado = abierto
-    ? `<div class="hor-acciones"><button type="button" class="btn btn-secondary btn-small" data-prop="excel">Descargar (Excel)</button><button type="button" class="btn btn-ok btn-small" data-prop="cerrar">Cerrar período</button></div>
-       <p class="field-help">Toca un día para quitarle la propina de ese día a una persona (ej. llegada tarde sin aviso). Las celdas grises son descansos (7 h); las verdes claras, días al 50 % por ingreso; INCAP., VACAC., PERMISO y FALTA no cuentan.</p>`
-    : `<div class="hor-acciones"><span class="badge ok">Cerrado ${p.cerrado_at ? 'el ' + escapeHtml(fmtFechaHora(p.cerrado_at)) : ''}${p.cerrado_por ? ' por ' + escapeHtml(p.cerrado_por) : ''}</span>
-       <button type="button" class="btn btn-secondary btn-small" data-prop="excel">Descargar (Excel)</button><button type="button" class="btn btn-ghost btn-small" data-prop="reabrir">Reabrir</button></div>`;
-  box.innerHTML = barra + conf + resumen + estado + tabla; PROP.sucio = false;
+    <thead><tr><th scope="col" class="l">Persona</th>${calc.dias.map(iso => { const fe = (calc.fest || {})[iso]; return `<th scope="col"${fe ? ` class="fest" title="${escapeHtml(fe)}"` : ''}>${escapeHtml(propDiaTxt(iso).replace(/ [a-z]+$/, ''))}${fe ? '<small>festivo</small>' : ''}</th>`; }).join('')}
+      <th scope="col">Horas</th><th scope="col">Propina</th><th scope="col">CxC</th><th scope="col">Inventario</th><th scope="col" class="neto">Neto a pagar</th></tr></thead>
+    <tbody>${vis.map(f => `<tr class="${f.fuera ? 'fuera' : ''}"><th scope="row" class="l"><span class="prop-av" aria-hidden="true">${escapeHtml(iniciales(f.nombre))}</span><span class="prop-nom"><b>${escapeHtml(f.nombre)}</b>
+        ${f.nuevo ? '<span class="prop-tag ok">50 % ingreso</span>' : ''}${f.fija ? '<span class="prop-tag">h fijas</span>' : ''}${f.fuera ? '<span class="prop-tag no">no participa</span>' : ''}<small>${escapeHtml(f.area)}${f.info ? ' · ' + escapeHtml(f.info) : ''}</small>
+        ${abierto && !f.fija ? `<button type="button" class="prop-link" data-prop-fuera="${f.id}">${f.fuera ? 'Vuelve a participar' : 'No participa'}</button>` : ''}</span></th>
+      ${f.celdas.map(c => celda(f, c)).join('')}<td class="n"><b>${horNum(f.th)}</b></td><td class="n">${prenPesos(f.pagar)}</td>
+      <td class="n neg">${f.cxc ? '−' + prenPesos(f.cxc) : ''}</td><td class="n neg">${f.inv ? '−' + prenPesos(f.inv) : ''}</td>
+      <td class="n neto"><b>${prenPesos(f.neto)}</b>${f.debe ? `<small class="debe">queda debiendo ${prenPesos(f.debe)}</small>` : ''}</td></tr>`).join('')}
+    ${!PROP.area && !q ? calc.fijos.map(x => `<tr class="fijo"><th scope="row" class="l"><span class="prop-av" aria-hidden="true">$</span><span class="prop-nom"><b>${escapeHtml(x.nombre)}</b><small>Monto fijo</small></span></th>${calc.dias.map(() => '<td></td>').join('')}<td></td><td class="n">${prenPesos(x.valor)}</td><td></td><td></td><td class="n neto"><b>${prenPesos(x.valor)}</b></td></tr>`).join('') : ''}</tbody>
+    <tfoot><tr><th scope="row" class="l">Total · ${vis.length} personas</th>${calc.dias.map((iso, j) => `<td>${horNum(Math.round(vis.reduce((t, f) => t + f.celdas[j].v, 0) * 100) / 100)}</td>`).join('')}
+      <td class="n">${horNum(Math.round(vis.reduce((t, f) => t + f.th, 0) * 100) / 100)}</td><td class="n">${prenPesos(vis.reduce((t, f) => t + f.pagar, 0))}</td>
+      <td class="n">−${prenPesos(vis.reduce((t, f) => t + f.cxc, 0))}</td><td class="n">−${prenPesos(vis.reduce((t, f) => t + f.inv, 0))}</td>
+      <td class="n neto">${prenPesos(vis.reduce((t, f) => t + f.neto, 0) + (!PROP.area && !q ? calc.sumFijos : 0))}</td></tr></tfoot>
+  </table></div>
+  <div class="prop-ley"><span><i class="h"></i>Más horas, color más fuerte</span><span><i class="desc"></i>Descanso = 7 h</span><span><i class="nov"></i>Novedad = 0 h</span><span><i class="pierde"></i>Pierde la propina</span><span><i class="nuevo"></i>50 % por ingreso</span>${abierto ? '<span>Toca un día para quitar o devolver la propina</span>' : ''}</div>`;
+  // 5) Cobros a mano
+  const destinos = [...areas.map(a => ['area:' + a, 'Toda el área ' + a + ' (por horas)']), ...calc.filas.filter(f => !f.fija).map(f => ['p:' + f.id, f.nombre + ' · ' + f.area])];
+  if(!destinos.some(d => d[0] === PROP.fc.dest)) PROP.fc.dest = destinos.length > areas.length ? destinos[areas.length][0] : (destinos[0] || [''])[0];
+  const cobros = `<div class="prop-card"><h3 class="prop-h">Cobros del período <span>CxC e Inventario · se descuentan de la propina</span></h3>
+    ${abierto ? `<div class="prop-cob-form">
+      <div class="field"><label class="field-label" for="propCobTipo">Tipo</label><select id="propCobTipo"><option value="cxc"${PROP.fc.tipo === 'cxc' ? ' selected' : ''}>CxC</option><option value="inventario"${PROP.fc.tipo === 'inventario' ? ' selected' : ''}>Inventario</option></select></div>
+      <div class="field grande"><label class="field-label" for="propCobDest">A quién</label><select id="propCobDest">${destinos.map(d => `<option value="${escapeHtml(d[0])}"${d[0] === PROP.fc.dest ? ' selected' : ''}>${escapeHtml(d[1])}</option>`).join('')}</select></div>
+      <div class="field"><label class="field-label" for="propCobValor">Valor</label><input type="number" inputmode="numeric" id="propCobValor" placeholder="0" value="${escapeHtml(PROP.fc.valor)}"></div>
+      <div class="field grande"><label class="field-label" for="propCobConcepto">Concepto</label><input type="text" id="propCobConcepto" placeholder="Ej. consumo personal, faltante de licor" value="${escapeHtml(PROP.fc.concepto)}"></div>
+      <button type="button" class="btn btn-accent" data-prop="cobro">Agregar cobro</button></div>` : ''}
+    ${calc.cobros.length ? `<ul class="prop-cob-lista">${calc.cobros.map(c => `<li><span><span class="prop-tag ${c.tipo === 'cxc' ? 'cxc' : 'inv'}">${c.tipo === 'cxc' ? 'CxC' : 'Inventario'}</span><b>${escapeHtml(c.destino)}</b>${c.concepto ? ' · ' + escapeHtml(c.concepto) : ''}${c.aplica ? '' : ' <small class="debe">(no se aplicó: nadie con horas)</small>'}</span>
+      <span class="prop-cob-v"><b>−${prenPesos(c.valor)}</b>${abierto ? `<button type="button" class="btn btn-ghost btn-small" data-prop-cobro-quitar="${c.id}">Quitar</button>` : ''}</span></li>`).join('')}</ul>` : '<p class="prop-nota">Sin cobros en este período.</p>'}
+    ${calc.tDebe ? `<p class="prop-nota debe">Hay personas a las que el cobro les pasa la propina: quedan debiendo ${prenPesos(calc.tDebe)} en total.</p>` : ''}</div>`;
+  const acciones = abierto
+    ? `<div class="prop-acciones"><button type="button" class="btn btn-secondary btn-small" data-prop="excel">Descargar (Excel / PDF)</button><button type="button" class="btn btn-ok btn-small" data-prop="cerrar">Cerrar período</button></div>`
+    : `<div class="prop-acciones"><span class="badge ok">Cerrado${p.cerrado_at ? ' el ' + escapeHtml(fmtFechaHora(p.cerrado_at)) : ''}${p.cerrado_por ? ' por ' + escapeHtml(p.cerrado_por) : ''}</span>
+       <button type="button" class="btn btn-secondary btn-small" data-prop="excel">Descargar (Excel / PDF)</button><button type="button" class="btn btn-ghost btn-small" data-prop="reabrir">Reabrir</button></div>`;
+  box.innerHTML = elegir + periodo + kpis + ajustes + acciones + filtros + tabla + cobros; PROP.sucio = false;
 }
 function propLeerLista(tipo){
   return [...document.querySelectorAll(`[data-prop-${tipo}]`)].map(d => { const i = d.querySelectorAll('input');
     return tipo === 'fijo' ? { nombre: i[0].value.trim(), valor: Math.round(Number(i[1].value) || 0) } : { nombre: i[0].value.trim(), area: i[1].value.trim(), horas_dia: Number(i[2].value) || 0 }; })
     .filter(x => x.nombre);
 }
-function propLeerForm(){
-  return { desde: document.getElementById('propDesde').value, hasta: document.getElementById('propHasta').value, total: Math.round(Number(document.getElementById('propTotal').value) || 0),
-    pct: Number(document.getElementById('propPct').value) || 90, ingreso_dias: Math.max(0, Math.round(Number(document.getElementById('propIng').value) || 0)),
+function propLeerAjustes(){
+  return { pct: Number(document.getElementById('propPct').value) || 90, ingreso_dias: Math.max(0, Math.round(Number(document.getElementById('propIng').value) || 0)),
     fijos: propLeerLista('fijo'), horas_fijas: propLeerLista('hfija') };
+}
+async function propGuardar(p, cambios){
+  const { error } = await supa.from('propina_periodos').update(cambios).eq('id', p.id);
+  if(error){ showToast('No se pudo guardar: ' + (/duplicate|unique/.test(error.message) ? 'ya hay otro período que empieza ese día' : error.message), 'danger'); return false; }
+  return true;
 }
 async function propExcel(){
   const p = PROP.periodos.find(x => x.id === PROP.sel), c = PROP.calc; if(!p || !c) return;
   const formato = await elegirFormato('Propinas por horas', EXP_OPC_CSV); if(!formato) return;
-  const cab = ['Persona', 'Área', ...c.dias.map(propDiaTxt), 'Horas', 'A pagar', 'Información'];
-  const filas = c.filas.map(f => [f.nombre, f.area, ...f.celdas.map(x => x.tipo && x.tipo !== 'desc' && !x.base ? x.tipo : Math.round(x.v * 100) / 100), f.th, f.pagar, f.info || ''])
-    .concat(c.fijos.map(x => [x.nombre, 'Monto fijo', ...c.dias.map(() => ''), '', x.valor, 'Fijo']))
-    .concat([['TOTAL', '', ...c.totDia, c.th, c.pagado, '']]);
+  // En PDF los números van como texto con coma (todas las columnas iguales); en Excel van como números.
+  const num = v => formato === 'pdf' ? horNum(v) : Math.round(v * 100) / 100;
+  const cab = ['Persona', 'Área', ...c.dias.map(propDiaTxt), 'Horas', 'Propina', 'CxC', 'Inventario', 'Neto a pagar', 'Información'];
+  const filas = c.filas.map(f => [f.nombre, f.area, ...f.celdas.map(x => x.tipo && x.tipo !== 'desc' && !x.base ? x.tipo : x.pierde ? (formato === 'pdf' ? '✕' : 0) : num(x.v)), num(f.th), f.pagar, f.cxc ? -f.cxc : 0, f.inv ? -f.inv : 0, f.neto,
+      [f.info, f.debe ? 'Queda debiendo ' + prenPesos(f.debe) : ''].filter(Boolean).join(' · ')])
+    .concat(c.fijos.map(x => [x.nombre, 'Monto fijo', ...c.dias.map(() => ''), '', x.valor, 0, 0, x.valor, 'Fijo']))
+    .concat([['TOTAL', '', ...c.totDia.map(num), num(c.th), c.pagado, -c.tCxc, -c.tInv, c.tNeto + c.sumFijos, '']]);
   await descargarFilas({ formato, cab, filas, horizontal: true, hoja: 'Propinas', nombre: ['propinas', currentLocation.name, p.desde + '_al_' + p.hasta].join('_'),
     titulo: 'Propinas por horas · ' + currentLocation.name,
-    subtitulo: `${propDiaTxt(p.desde)} a ${propDiaTxt(p.hasta)} · total ${prenPesos(c.total)} · ${horNum(c.pct)} % = ${prenPesos(c.repartir)} · fijos ${prenPesos(c.sumFijos)} · bolsa ${prenPesos(c.bolsa)} · ${horNum(c.th)} h · valor hora ${prenPesos(c.vh)}${p.estado === 'cerrado' ? ' · cerrado' : ' · SIN CERRAR'}` });
+    subtitulo: `${propDiaTxt(p.desde)} a ${propDiaTxt(p.hasta)} · total ${prenPesos(c.total)} · ${horNum(c.pct)} % = ${prenPesos(c.repartir)} · fijos ${prenPesos(c.sumFijos)} · bolsa ${prenPesos(c.bolsa)} · ${horNum(c.th)} h · valor hora ${prenPesos(c.vh)} · cobros ${prenPesos(c.tCxc + c.tInv)}${p.estado === 'cerrado' ? ' · cerrado' : ' · SIN CERRAR'}` });
 }
-document.getElementById('horSemana').addEventListener('input', e => { if(HOR.sub === 'propinas' && e.target.closest('.prop-conf')) PROP.sucio = true; });
-document.getElementById('horSemana').addEventListener('change', e => {
-  if(HOR.sub !== 'propinas' || e.target.id !== 'propPeriodo') return;
-  PROP.sel = e.target.value; horPintarPropinas(false);
+document.getElementById('horSemana').addEventListener('input', e => {
+  if(HOR.sub !== 'propinas') return;
+  if(e.target.closest('.prop-ajustes')) PROP.sucio = true;
+  if(e.target.id === 'propCobValor') PROP.fc.valor = e.target.value;
+  if(e.target.id === 'propCobConcepto') PROP.fc.concepto = e.target.value;
+  if(e.target.id === 'propBuscar'){ PROP.q = e.target.value; const pos = e.target.selectionStart; horPintarPropinas(false).then(() => { const b = document.getElementById('propBuscar'); if(b){ b.focus(); b.setSelectionRange(pos, pos); } }); }
+});
+document.getElementById('horSemana').addEventListener('toggle', e => { if(e.target.classList && e.target.classList.contains('prop-ajustes')) PROP.ajAbierto = e.target.open; }, true);
+document.getElementById('horSemana').addEventListener('change', async e => {
+  if(HOR.sub !== 'propinas') return;
+  const id = e.target.id, p = PROP.periodos.find(x => x.id === PROP.sel);
+  if(id === 'propPeriodo'){ PROP.sel = e.target.value; horPintarPropinas(false); return; }
+  if(id === 'propCobTipo'){ PROP.fc.tipo = e.target.value; return; }
+  if(id === 'propCobDest'){ PROP.fc.dest = e.target.value; return; }
+  if(!p || !['propDesde', 'propHasta', 'propTotal'].includes(id)) return;
+  const desde = document.getElementById('propDesde').value, hasta = document.getElementById('propHasta').value;
+  if(!desde || !hasta || hasta < desde){ showToast('Revisa las fechas: «Hasta» no puede ser antes de «Desde»', 'warn'); return; }
+  if(propDias({ desde, hasta }).length > 62){ showToast('El período no puede pasar de 62 días', 'warn'); return; }
+  const cambios = id === 'propTotal' ? { total: Math.max(0, Math.round(Number(e.target.value) || 0)) } : { desde, hasta };
+  if(!(await propGuardar(p, cambios))) return;
+  Object.assign(p, cambios);
+  showToast(id === 'propTotal' ? 'Total guardado' : 'Fechas guardadas', 'ok');
+  horPintarPropinas(id === 'propTotal' ? false : undefined);
 });
 document.getElementById('horSemana').addEventListener('click', async e => {
   if(HOR.sub !== 'propinas') return;
   const quien = (profile && (profile.name || profile.email)) || '';
   const p = PROP.periodos.find(x => x.id === PROP.sel);
   const dia = e.target.closest('[data-prop-dia]'), fuera = e.target.closest('[data-prop-fuera]'), b = e.target.closest('[data-prop]');
+  const area = e.target.closest('[data-prop-area]'), rango = e.target.closest('[data-prop-rango]'), qcob = e.target.closest('[data-prop-cobro-quitar]');
+  if(area){ PROP.area = area.dataset.propArea; horPintarPropinas(false); return; }
+  if(rango && p){
+    const [desde, hasta] = rango.dataset.propRango.split('|');
+    if(!(await propGuardar(p, { desde, hasta }))) return;
+    Object.assign(p, { desde, hasta }); showToast('Fechas guardadas', 'ok'); horPintarPropinas(); return;
+  }
+  if(qcob && p){
+    const c = PROP.cobros.find(x => x.id === qcob.dataset.propCobroQuitar);
+    if(!c || !confirm('¿Quitar el cobro de ' + prenPesos(c.valor) + (c.concepto ? ' (' + c.concepto + ')' : '') + '?')) return;
+    const { error } = await supa.from('propina_cobros').delete().eq('id', c.id);
+    if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; }
+    horPintarPropinas(false); return;
+  }
   if(dia && p){
     const [pid, iso] = dia.dataset.propDia.split('|'), m = PROP.marcas.find(x => x.personal_id === pid && x.fecha === iso);
     const f = PROP.calc.filas.find(x => x.id === pid);
@@ -8128,33 +8263,39 @@ document.getElementById('horSemana').addEventListener('click', async e => {
     const { data, error } = await supa.from('propina_periodos').insert(nuevo).select().single();
     b.disabled = false;
     if(error){ showToast('No se pudo crear: ' + (/duplicate|unique/.test(error.message) ? 'ya hay un período que empieza ese día' : error.message), 'danger'); return; }
-    PROP.sel = data.id; showToast('Período creado: ajusta las fechas y pon el total de propinas', 'ok'); horPintarPropinas(); return;
+    PROP.sel = data.id; showToast('Período creado: revisa las fechas y pon el total de propinas', 'ok'); horPintarPropinas(); return;
   }
   if(!p) return;
+  if(acc === 'cobro'){
+    const valor = Math.round(Number(PROP.fc.valor) || 0), dest = PROP.fc.dest || '';
+    if(!(valor > 0)){ showToast('Pon el valor del cobro', 'warn'); document.getElementById('propCobValor').focus(); return; }
+    if(!dest){ showToast('Escoge a quién se le cobra', 'warn'); return; }
+    const fila = { periodo_id: p.id, tipo: PROP.fc.tipo, valor, concepto: PROP.fc.concepto.trim(), por: quien,
+      personal_id: dest.startsWith('p:') ? dest.slice(2) : null, area: dest.startsWith('area:') ? dest.slice(5) : null };
+    b.disabled = true;
+    const { error } = await supa.from('propina_cobros').insert(fila);
+    b.disabled = false;
+    if(error){ showToast('No se pudo agregar: ' + error.message, 'danger'); return; }
+    PROP.fc.valor = ''; PROP.fc.concepto = ''; showToast('Cobro agregado', 'ok'); horPintarPropinas(false); return;
+  }
   if(acc === 'mas-fijo' || acc === 'mas-hfija'){
-    const f = propLeerForm(); if(acc === 'mas-fijo') f.fijos.push({ nombre: ' ', valor: 0 }); else f.horas_fijas.push({ nombre: ' ', area: '', horas_dia: 7 });
-    Object.assign(p, f); await horPintarPropinas(false); PROP.sucio = true; return;
+    const f = propLeerAjustes(); if(acc === 'mas-fijo') f.fijos.push({ nombre: ' ', valor: 0 }); else f.horas_fijas.push({ nombre: ' ', area: '', horas_dia: 7 });
+    Object.assign(p, f); PROP.ajAbierto = true; await horPintarPropinas(false); PROP.sucio = true; return;
   }
   if(acc === 'quitar-fijo' || acc === 'quitar-hfija'){
-    const f = propLeerForm(), i = Number(b.dataset.i); // propLeerForm ya quitó las filas sin nombre
-    const k = acc === 'quitar-fijo' ? 'fijos' : 'horas_fijas', todas = [...document.querySelectorAll(`[data-prop-${acc === 'quitar-fijo' ? 'fijo' : 'hfija'}]`)];
-    const quitar = todas[i] && todas[i].querySelector('input').value.trim();
-    const idx = f[k].findIndex(x => x.nombre === quitar); if(idx >= 0) f[k].splice(idx, 1);
-    Object.assign(p, f); await horPintarPropinas(false); PROP.sucio = true; return;
+    const tipo = acc === 'quitar-fijo' ? 'fijo' : 'hfija', k = tipo === 'fijo' ? 'fijos' : 'horas_fijas';
+    const fila = document.querySelector(`[data-prop-${tipo}="${b.dataset.i}"]`); if(fila) fila.remove();
+    const f = propLeerAjustes(); Object.assign(p, { [k]: f[k] }); await horPintarPropinas(false); PROP.sucio = true; return;
   }
   if(acc === 'guardar'){
-    const f = propLeerForm();
-    if(!f.desde || !f.hasta || f.hasta < f.desde){ showToast('Revisa las fechas del período', 'warn'); return; }
-    if(propDias(f).length > 62){ showToast('El período no puede pasar de 62 días', 'warn'); return; }
+    const f = propLeerAjustes();
     if(!(f.pct > 0 && f.pct <= 100)){ showToast('El % a repartir debe estar entre 1 y 100', 'warn'); return; }
-    b.disabled = true;
-    const { error } = await supa.from('propina_periodos').update(f).eq('id', p.id);
-    b.disabled = false;
-    if(error){ showToast('No se pudo guardar: ' + error.message, 'danger'); return; }
-    showToast('Guardado', 'ok'); horPintarPropinas(); return;
+    b.disabled = true; const ok = await propGuardar(p, f); b.disabled = false;
+    if(!ok) return;
+    Object.assign(p, f); showToast('Ajustes guardados', 'ok'); horPintarPropinas(false); return;
   }
   if(acc === 'borrar'){
-    if(!confirm('¿Eliminar este período de propinas y sus marcas?')) return;
+    if(!confirm('¿Eliminar este período de propinas con sus marcas y cobros?')) return;
     const { error } = await supa.from('propina_periodos').delete().eq('id', p.id);
     if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; }
     PROP.sel = null; horPintarPropinas(); return;
@@ -8162,9 +8303,9 @@ document.getElementById('horSemana').addEventListener('click', async e => {
   if(acc === 'excel'){ propExcel(); return; }
   if(acc === 'cerrar'){
     const c = PROP.calc;
-    if(!c.total){ showToast('Pon el total de propinas y guarda antes de cerrar', 'warn'); return; }
-        if(PROP.sucio){ showToast('Tienes cambios sin guardar: toca Guardar y recalcular primero', 'warn'); return; }
-    if(!confirm(`¿Cerrar el período? Se reparten ${prenPesos(c.repartir)} (${prenPesos(c.vh)} por hora) y queda congelado.`)) return;
+    if(!c.total){ showToast('Pon el total de propinas antes de cerrar', 'warn'); return; }
+    if(PROP.sucio){ showToast('Tienes ajustes sin guardar: toca «Guardar ajustes» primero', 'warn'); return; }
+    if(!confirm(`¿Cerrar el período? Se reparten ${prenPesos(c.repartir)} (${prenPesos(c.vh)} por hora), se descuentan ${prenPesos(c.tCxc + c.tInv)} de cobros y queda congelado.`)) return;
     const { error } = await supa.from('propina_periodos').update({ estado: 'cerrado', resultado: c, cerrado_por: quien, cerrado_at: new Date().toISOString() }).eq('id', p.id);
     if(error){ showToast('No se pudo cerrar: ' + error.message, 'danger'); return; }
     showToast('Período cerrado', 'ok'); horPintarPropinas(); return;

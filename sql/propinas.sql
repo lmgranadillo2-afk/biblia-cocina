@@ -71,6 +71,30 @@ end $$;
 drop trigger if exists propina_periodo_antes on public.propina_periodos;
 create trigger propina_periodo_antes before update on public.propina_periodos for each row execute function public.propina_periodo_antes();
 
+-- Cobros que se descuentan de la propina (se ponen a mano): CxC e Inventario.
+-- A una persona (personal_id) o a toda un área (area: se reparte entre esa área según las horas).
+create table if not exists public.propina_cobros (
+  id uuid primary key default gen_random_uuid(),
+  periodo_id uuid not null references public.propina_periodos(id) on delete cascade,
+  tipo text not null check (tipo in ('cxc', 'inventario')),
+  personal_id uuid references public.horario_personal(id) on delete cascade,
+  area text,
+  valor numeric(14,0) not null check (valor > 0),
+  concepto text not null default '',
+  por text, at timestamptz not null default now(),
+  check ((personal_id is null) <> (area is null))
+);
+alter table public.propina_cobros enable row level security;
+drop policy if exists propina_cobros_todo on public.propina_cobros;
+create policy propina_cobros_todo on public.propina_cobros for all to authenticated
+  using (public.propina_puede_periodo(periodo_id)
+         and (select estado from public.propina_periodos where id = periodo_id) = 'abierto')
+  with check (public.propina_puede_periodo(periodo_id)
+         and (select estado from public.propina_periodos where id = periodo_id) = 'abierto');
+drop policy if exists propina_cobros_ver on public.propina_cobros;
+create policy propina_cobros_ver on public.propina_cobros for select to authenticated
+  using (public.propina_puede_periodo(periodo_id));
+
 -- La fecha de ingreso (para el 50 % de los primeros días) ya se cargó con la planilla; por si falta:
 alter table public.horario_personal add column if not exists fecha_ingreso date;
 
