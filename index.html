@@ -6419,6 +6419,7 @@ function horTramosDe(a){ if(a && a.tramos && a.tramos.length) return a.tramos; c
 function horNocDe(pid){ let n = 0; for(let d = 1; d <= 7; d++){ if(horTrabaja(pid, d)) n += horDesglose(horTramosDe(HOR.asig[pid + '|' + d])).noct; } return n; }
 function horEsAdmin(){ return profile && (profile.role === 'admin' || profile.is_super_admin); }
 // Ve la pre-nómina: admin o Recursos humanos.
+function propVe(){ return esRrhh() || !!(profile && profile.is_super_admin); }
 function horVeNomina(){ return horEsAdmin() || esRrhh(); }
 // Lee novedades, registro y quincenas (sin editar): editor o Recursos humanos.
 function horLee(){ return HOR.editor || esRrhh(); }
@@ -6479,7 +6480,7 @@ function horPintar(){
   if(HOR.sub === 'novedades' && horLee()) horPintarNovedades();
   else if(HOR.sub === 'registro' && HOR.editor) horPintarRegistro();
   else if(HOR.sub === 'prenomina' && horVeNomina()) horPintarPrenomina();
-  else if(HOR.sub === 'propinas' && horVeNomina()) horPintarPropinas();
+  else if(HOR.sub === 'propinas' && propVe()) horPintarPropinas();
   else if(HOR.sub === 'quincena' && horLee()) horPintarQuincena();
   else if(HOR.sub === 'enturno' && HOR.editor) horPintarEnTurno();
   else horPintarSemana();
@@ -6506,10 +6507,10 @@ function horPintarSub(){
   const tabs = document.getElementById('horSubtabs');
   tabs.hidden = !horLee();
   document.getElementById('horSubPren').hidden = !horVeNomina();
-  document.getElementById('horSubProp').hidden = !horVeNomina();
+  document.getElementById('horSubProp').hidden = !propVe();
   // Recursos humanos solo ve Semana, Novedades, Quincena y Pre-nómina.
   tabs.querySelectorAll('[data-hor-sub]').forEach(b => { if(b.id !== 'horSubPren' && b.id !== 'horSubProp') b.hidden = esRrhh() && !['semana', 'novedades', 'quincena'].includes(b.dataset.horSub); });
-  if(['prenomina', 'propinas'].includes(HOR.sub) && !horVeNomina()) HOR.sub = 'semana';
+  if((HOR.sub === 'prenomina' && !horVeNomina()) || (HOR.sub === 'propinas' && !propVe())) HOR.sub = 'semana';
   if(esRrhh() && !['semana', 'novedades', 'quincena', 'prenomina', 'propinas'].includes(HOR.sub)) HOR.sub = 'prenomina';
   tabs.querySelectorAll('[data-hor-sub]').forEach(b => b.classList.toggle('active', b.dataset.horSub === HOR.sub));
   document.getElementById('horSemana').hidden = HOR.sub === 'config';
@@ -8004,7 +8005,7 @@ function propCalcular(p, horas, marcas){
 }
 async function horPintarPropinas(recargar){
   const box = document.getElementById('horSemana');
-  if(!horVeNomina()){ box.innerHTML = '<div class="empty-note">Las propinas solo las ven los admin y Recursos humanos.</div>'; return; }
+  if(!propVe()){ box.innerHTML = '<div class="empty-note">Las propinas solo las ve Recursos humanos.</div>'; return; }
   if(recargar !== false){ box.innerHTML = '<div class="empty-note">Cargando...</div>'; await propCargarPeriodos(); }
   if(PROP.error){ box.innerHTML = `<div class="empty-note">${escapeHtml(PROP.error)}</div>`; return; }
   const p = PROP.periodos.find(x => x.id === PROP.sel);

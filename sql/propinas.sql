@@ -34,10 +34,10 @@ create unique index if not exists propina_marcas_uno on public.propina_marcas (p
 alter table public.propina_periodos enable row level security;
 alter table public.propina_marcas enable row level security;
 
--- Las manejan los admin del punto, el super admin y Recursos humanos (igual que los salarios).
+-- Solo las maneja Recursos humanos (y el super admin).
 create or replace function public.propina_puede(p_location uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select ((public.is_admin() or public.is_super_admin()) and public.has_location_access(p_location)) or public.es_rrhh();
+  select p_location is not null and (public.es_rrhh() or public.is_super_admin());
 $$;
 create or replace function public.propina_puede_periodo(p_periodo uuid)
 returns boolean language sql stable security definer set search_path = public as $$
