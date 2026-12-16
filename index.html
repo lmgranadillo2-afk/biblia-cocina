@@ -1678,6 +1678,23 @@ nav.tabs button{position:relative;}
 .pren-aviso.warn{background:var(--warn-bg); color:var(--text);} .pren-aviso.warn b{color:var(--warn);}
 .pren-aviso.info{background:var(--info-bg); color:var(--text);} .pren-aviso.info b{color:var(--info);}
 .pren-totales{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap:10px; margin:var(--space-3) 0;}
+.prop-conf{display:flex; flex-direction:column; gap:12px; margin:12px 0; padding:14px; background:var(--surface); border:1px solid var(--border); border-radius:12px;}
+.prop-campos{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px;} .prop-campos .field{margin:0;}
+.prop-listas{display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px;}
+.prop-lin{display:flex; gap:6px; align-items:center; margin:6px 0;} .prop-lin input{min-width:0; flex:1;} .prop-lin input[type=number]{flex:0 0 110px;}
+.prop-resumen{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:12px 0;}
+.prop-tabla-box{overflow:auto; max-height:75vh; border:1px solid var(--border); border-radius:12px; margin-top:12px;}
+.prop-tabla{border-collapse:separate; border-spacing:0; font-size:12.5px; font-variant-numeric:tabular-nums; min-width:100%;}
+.prop-tabla th,.prop-tabla td{padding:5px 7px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap;}
+.prop-tabla .l{text-align:left;} .prop-tabla thead th{position:sticky; top:0; background:var(--surface-2,var(--surface)); z-index:1; font-size:11.5px;}
+.prop-tabla tbody th{position:sticky; left:0; background:var(--surface); z-index:1; font-weight:500;}
+.prop-tabla tfoot td{font-weight:700; background:var(--surface-2,var(--surface)); position:sticky; bottom:0;}
+.prop-tabla td button{background:none; border:0; font:inherit; color:inherit; padding:2px 4px; min-width:38px; min-height:28px; cursor:pointer; border-radius:6px;}
+.prop-tabla td button:hover{outline:1px solid var(--border-strong);}
+.prop-tabla td.desc{background:var(--info-bg,#e8eef4);} .prop-tabla td.nuevo{background:var(--ok-bg);} .prop-tabla td.nov{color:var(--text-muted); font-size:11px;}
+.prop-tabla td.pierde{background:var(--danger-bg,#fdecea); color:var(--danger); text-decoration:line-through;}
+.prop-tabla tr.fuera th,.prop-tabla tr.fuera td{color:var(--text-muted); background:var(--surface-2,var(--surface));}
+.prop-tabla tr.fijo td,.prop-tabla tr.fijo th{background:var(--surface-2,var(--surface));} .prop-tabla td.info{font-size:11.5px; white-space:normal; min-width:220px;}
 .pren-tot{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:12px 14px; display:flex; flex-direction:column; gap:2px;}
 .pren-tot.pesos{border-color:var(--accent);}
 .pren-tot b{font:600 22px 'IBM Plex Mono',monospace; font-variant-numeric:tabular-nums;}
@@ -2427,6 +2444,7 @@ nav.tabs button{position:relative;}
           <button type="button" data-hor-sub="quincena">Quincena</button>
           <button type="button" data-hor-sub="config">Configuración</button>
           <button type="button" data-hor-sub="prenomina" id="horSubPren" hidden>Pre-nómina</button>
+          <button type="button" data-hor-sub="propinas" id="horSubProp" hidden>Propinas</button>
         </div>
       </div>
       <div id="horSemana"></div>
@@ -6461,6 +6479,7 @@ function horPintar(){
   if(HOR.sub === 'novedades' && horLee()) horPintarNovedades();
   else if(HOR.sub === 'registro' && HOR.editor) horPintarRegistro();
   else if(HOR.sub === 'prenomina' && horVeNomina()) horPintarPrenomina();
+  else if(HOR.sub === 'propinas' && horVeNomina()) horPintarPropinas();
   else if(HOR.sub === 'quincena' && horLee()) horPintarQuincena();
   else if(HOR.sub === 'enturno' && HOR.editor) horPintarEnTurno();
   else horPintarSemana();
@@ -6487,10 +6506,11 @@ function horPintarSub(){
   const tabs = document.getElementById('horSubtabs');
   tabs.hidden = !horLee();
   document.getElementById('horSubPren').hidden = !horVeNomina();
+  document.getElementById('horSubProp').hidden = !horVeNomina();
   // Recursos humanos solo ve Semana, Novedades, Quincena y Pre-nómina.
-  tabs.querySelectorAll('[data-hor-sub]').forEach(b => { if(b.id !== 'horSubPren') b.hidden = esRrhh() && !['semana', 'novedades', 'quincena'].includes(b.dataset.horSub); });
-  if(HOR.sub === 'prenomina' && !horVeNomina()) HOR.sub = 'semana';
-  if(esRrhh() && !['semana', 'novedades', 'quincena', 'prenomina'].includes(HOR.sub)) HOR.sub = 'prenomina';
+  tabs.querySelectorAll('[data-hor-sub]').forEach(b => { if(b.id !== 'horSubPren' && b.id !== 'horSubProp') b.hidden = esRrhh() && !['semana', 'novedades', 'quincena'].includes(b.dataset.horSub); });
+  if(['prenomina', 'propinas'].includes(HOR.sub) && !horVeNomina()) HOR.sub = 'semana';
+  if(esRrhh() && !['semana', 'novedades', 'quincena', 'prenomina', 'propinas'].includes(HOR.sub)) HOR.sub = 'prenomina';
   tabs.querySelectorAll('[data-hor-sub]').forEach(b => b.classList.toggle('active', b.dataset.horSub === HOR.sub));
   document.getElementById('horSemana').hidden = HOR.sub === 'config';
   document.getElementById('horConfig').hidden = HOR.sub !== 'config';
@@ -7908,6 +7928,253 @@ function prenCalcular(d, per){
     return r;
   }).filter(r => r.min.h || r.incap || r.vac || r.permR || r.permN || r.calam || r.comp || r.falta || r.p.activo);
 }
+
+/* ---------- PROPINAS POR HORAS (sql/propinas.sql) ----------
+   Por punto y por período que define RRHH. Bolsa = total × % − montos fijos, repartida por horas: las trabajadas
+   + 7 h por descanso (o festivo sin turno). Incapacidad, licencias, faltas y otras novedades: 0 h. Si la persona pierde
+   la propina de un día (marca de RRHH, con motivo): 0 h ese día. Los primeros días desde su fecha de ingreso: al 50 %.
+   Las propinas no son salario (Ley 1935 de 2018). Al cerrar el período se guarda una foto del reparto. */
+const PROP = { periodos: [], sel: null, marcas: [], horas: null, horasDe: '', error: '' };
+function propDias(p){ const out = []; for(let d = p.desde; d <= p.hasta && out.length < 63; d = prenSumarDias(d, 1)) out.push(d); return out; }
+function propDiaTxt(iso){ const f = new Date(iso + 'T12:00:00'); return HOR_DIAS[(f.getDay() + 6) % 7].slice(0, 3) + ' ' + f.getDate() + ' ' + f.toLocaleDateString('es-CO', { month: 'short' }).replace('.', ''); }
+async function propCargarPeriodos(){
+  const { data, error } = await supa.from('propina_periodos').select('*').eq('location_id', currentLocation.id).order('desde', { ascending: false });
+  if(error){ PROP.error = /propina_/.test(error.message) ? 'Falta correr sql/propinas.sql en Supabase.' : 'No se pudo cargar: ' + error.message; return; }
+  PROP.error = ''; PROP.periodos = data || [];
+  if(!PROP.periodos.some(p => p.id === PROP.sel)) PROP.sel = PROP.periodos[0] ? PROP.periodos[0].id : null;
+}
+// Horas de cada persona del punto, día por día, con el mismo cálculo de la pre-nómina (todas las áreas con Horarios).
+async function propCargarHoras(p){
+  const guardado = { areaId: HOR.areaId, cfg: HOR.cfg, estaciones: HOR.estaciones, personal: HOR.personal, turnos: HOR.turnos };
+  const filas = [];
+  try {
+    const { data: areas, error } = await supa.from('areas').select('id, name, modules').eq('location_id', p.location_id).order('created_at');
+    if(error) throw new Error(error.message);
+    for(const a of (areas || []).filter(x => (x.modules || []).includes('horarios'))){
+      const [cfg, est, pers, tur] = await Promise.all([
+        supa.from('horario_config').select('*').eq('area_id', a.id).maybeSingle(),
+        supa.from('horario_estaciones').select('*').eq('area_id', a.id),
+        supa.from('horario_personal').select('*').eq('area_id', a.id).order('orden').order('nombre'),
+        supa.from('horario_turnos').select('*').eq('area_id', a.id),
+      ]);
+      if(!(pers.data || []).length) continue;
+      Object.assign(HOR, { areaId: a.id, cfg: cfg.data || { area_id: a.id }, estaciones: est.data || [], personal: pers.data || [], turnos: tur.data || [] });
+      const per = { desde: new Date(p.desde + 'T12:00:00'), hasta: new Date(p.hasta + 'T12:00:00') };
+      const datos = await prenCargar(per);
+      if(datos.error) throw new Error(a.name + ': ' + datos.error);
+      prenCalcular(datos, per).forEach(r => {
+        const dias = {}, tipo = {};
+        r.det.forEach(x => {
+          const pagado = x.tipo === 'desc' || (x.tipo === 'vacio' && x.fest);
+          dias[x.iso] = x.tipo === 'turno' ? Math.round(x.min / 60 * 10000) / 10000 : pagado ? 7 : 0;
+          tipo[x.iso] = x.tipo === 'desc' ? 'desc' : x.tipo === 'nov' ? (HOR_TIPOS_CORTO[x.x.nov.tipo] || 'NOV') : x.tipo === 'falta' ? 'FALTA' : (x.tipo === 'vacio' && x.fest) ? 'desc' : '';
+        });
+        filas.push({ id: r.p.id, nombre: r.p.nombre, area: a.name, ingreso: r.p.fecha_ingreso || null, dias, tipo });
+      });
+    }
+  } finally { Object.assign(HOR, guardado); }
+  return filas;
+}
+function propCalcular(p, horas, marcas){
+  const dias = propDias(p), nIng = Number(p.ingreso_dias) || 0;
+  const fuera = new Map(marcas.filter(m => !m.fecha).map(m => [m.personal_id, m]));
+  const pierde = new Map(marcas.filter(m => m.fecha).map(m => [m.personal_id + '|' + m.fecha, m]));
+  const filas = horas.map(h => {
+    const fm = fuera.get(h.id), info = [];
+    const celdas = dias.map(iso => {
+      const base = h.dias[iso] || 0, m = pierde.get(h.id + '|' + iso);
+      const nuevo = !!(h.ingreso && nIng && iso >= h.ingreso && iso < prenSumarDias(h.ingreso, nIng));
+      if(m) info.push(propDiaTxt(iso) + ': ' + (m.motivo || 'pierde la propina'));
+      return { iso, base, v: fm || m ? 0 : nuevo ? base / 2 : base, pierde: !!m, nuevo, tipo: (h.tipo || {})[iso] || '' };
+    });
+    if(celdas.some(c => c.nuevo && c.base)) info.unshift('50 % por ingreso (' + nIng + ' días)');
+    if(fm) info.unshift('No participa: ' + (fm.motivo || 'sin motivo'));
+    return { id: h.id, nombre: h.nombre, area: h.area, celdas, fuera: !!fm, info: info.join(' · '), th: celdas.reduce((t, c) => t + c.v, 0) };
+  });
+  (p.horas_fijas || []).forEach((f, i) => { const hd = Number(f.horas_dia) || 0;
+    filas.push({ id: 'fija' + i, fija: true, nombre: f.nombre || 'Sin nombre', area: f.area || '', info: hd + ' h fijas por día',
+      celdas: dias.map(iso => ({ iso, base: hd, v: hd, tipo: '' })), th: hd * dias.length }); });
+  const fijos = (p.fijos || []).map(f => ({ nombre: f.nombre || 'Sin nombre', valor: Math.round(Number(f.valor) || 0) }));
+  const repartir = Math.round((Number(p.total) || 0) * (Number(p.pct) || 0) / 100), sumFijos = fijos.reduce((t, f) => t + f.valor, 0);
+  const bolsa = Math.max(0, repartir - sumFijos), th = filas.reduce((t, f) => t + f.th, 0), vh = th ? bolsa / th : 0;
+  filas.forEach(f => { f.th = Math.round(f.th * 100) / 100; f.pagar = Math.round(f.th * vh); });
+  const totDia = dias.map((iso, k) => Math.round(filas.reduce((t, f) => t + f.celdas[k].v, 0) * 100) / 100);
+  return { dias, filas, fijos, total: Number(p.total) || 0, pct: Number(p.pct) || 0, repartir, sumFijos, bolsa, th: Math.round(th * 100) / 100, vh, totDia,
+    pagado: filas.reduce((t, f) => t + f.pagar, 0) + sumFijos };
+}
+async function horPintarPropinas(recargar){
+  const box = document.getElementById('horSemana');
+  if(!horVeNomina()){ box.innerHTML = '<div class="empty-note">Las propinas solo las ven los admin y Recursos humanos.</div>'; return; }
+  if(recargar !== false){ box.innerHTML = '<div class="empty-note">Cargando...</div>'; await propCargarPeriodos(); }
+  if(PROP.error){ box.innerHTML = `<div class="empty-note">${escapeHtml(PROP.error)}</div>`; return; }
+  const p = PROP.periodos.find(x => x.id === PROP.sel);
+  const barra = `<div class="hor-bar pren-controles">
+    <div class="field" style="margin:0"><label class="field-label" for="propPeriodo">Período de propinas · ${escapeHtml(currentLocation.name)}</label>
+      <select id="propPeriodo">${PROP.periodos.map(x => `<option value="${x.id}"${x.id === PROP.sel ? ' selected' : ''}>${escapeHtml(propDiaTxt(x.desde) + ' – ' + propDiaTxt(x.hasta))}${x.estado === 'cerrado' ? ' · cerrado' : ''}</option>`).join('') || '<option value="">Sin períodos</option>'}</select></div>
+    <div class="hor-acciones"><button type="button" class="btn btn-accent btn-small" data-prop="nuevo">+ Nuevo período</button></div></div>`;
+  if(!p){ box.innerHTML = barra + '<div class="empty-note">Todavía no hay períodos de propinas en este punto. Crea el primero: RRHH define las fechas y pone el total.</div>'; return; }
+  const abierto = p.estado !== 'cerrado';
+  let calc;
+  if(abierto){
+    box.innerHTML = barra + '<div class="empty-note">Calculando las horas del punto...</div>';
+    const clave = p.id + '|' + p.desde + '|' + p.hasta;
+    try {
+      if(recargar !== false || PROP.horasDe !== clave || !PROP.horas){ PROP.horas = await propCargarHoras(p); PROP.horasDe = clave; }
+      const m = await supa.from('propina_marcas').select('*').eq('periodo_id', p.id);
+      if(m.error) throw new Error(m.error.message);
+      PROP.marcas = m.data || [];
+    } catch(err){ box.innerHTML = barra + `<div class="empty-note">No se pudieron calcular las horas: ${escapeHtml(err.message)}</div>`; return; }
+    if(PROP.sel !== p.id) return;
+    calc = propCalcular(p, PROP.horas, PROP.marcas);
+  } else calc = p.resultado;
+  PROP.calc = calc;
+  const lista = (arr, tipo) => (arr || []).map((f, i) => `<div class="prop-lin" data-prop-${tipo}="${i}">
+      <input type="text" value="${escapeHtml(f.nombre || '')}" placeholder="Nombre" aria-label="Nombre" ${abierto ? '' : 'disabled'}>
+      ${tipo === 'fijo' ? `<input type="number" inputmode="numeric" value="${Number(f.valor) || ''}" placeholder="Valor" aria-label="Valor" ${abierto ? '' : 'disabled'}>`
+        : `<input type="text" value="${escapeHtml(f.area || '')}" placeholder="Área" aria-label="Área" ${abierto ? '' : 'disabled'}><input type="number" step="0.5" value="${Number(f.horas_dia) || ''}" placeholder="h/día" aria-label="Horas por día" ${abierto ? '' : 'disabled'}>`}
+      ${abierto ? `<button type="button" class="btn btn-ghost btn-small" data-prop="quitar-${tipo}" data-i="${i}" aria-label="Quitar">Quitar</button>` : ''}</div>`).join('');
+  const conf = `<div class="prop-conf">
+    <div class="prop-campos">
+      <div class="field"><label class="field-label" for="propDesde">Desde</label><input type="date" id="propDesde" value="${p.desde}" ${abierto ? '' : 'disabled'}></div>
+      <div class="field"><label class="field-label" for="propHasta">Hasta</label><input type="date" id="propHasta" value="${p.hasta}" ${abierto ? '' : 'disabled'}></div>
+      <div class="field"><label class="field-label" for="propTotal">Total de propinas del período</label><input type="number" inputmode="numeric" id="propTotal" value="${Number(p.total) || ''}" placeholder="0" ${abierto ? '' : 'disabled'}></div>
+      <div class="field"><label class="field-label" for="propPct">% que se reparte</label><input type="number" step="0.5" id="propPct" value="${Number(p.pct)}" ${abierto ? '' : 'disabled'}></div>
+      <div class="field"><label class="field-label" for="propIng">Días al 50 % por ingreso</label><input type="number" id="propIng" value="${Number(p.ingreso_dias) || 0}" ${abierto ? '' : 'disabled'}></div>
+    </div>
+    <div class="prop-listas">
+      <div><span class="field-label">Montos fijos (salen antes de repartir)</span>${lista(p.fijos, 'fijo')}${abierto ? '<button type="button" class="btn btn-ghost btn-small" data-prop="mas-fijo">+ Monto fijo</button>' : ''}</div>
+      <div><span class="field-label">Personas con horas fijas por día</span>${lista(p.horas_fijas, 'hfija')}${abierto ? '<button type="button" class="btn btn-ghost btn-small" data-prop="mas-hfija">+ Persona</button>' : ''}</div>
+    </div>
+    ${abierto ? '<div class="hor-acciones"><button type="button" class="btn btn-accent btn-small" data-prop="guardar">Guardar y recalcular</button><button type="button" class="btn btn-ghost btn-small" data-prop="borrar">Eliminar período</button></div>' : ''}
+  </div>`;
+  const tot = (t, v, cls) => `<div class="pren-tot${cls ? ' ' + cls : ''}"><span class="field-label">${t}</span><b>${v}</b></div>`;
+  const resumen = `<div class="prop-resumen">${tot('Total propinas', prenPesos(calc.total))}${tot(horNum(calc.pct) + ' % a repartir', prenPesos(calc.repartir))}${tot('Montos fijos', '−' + prenPesos(calc.sumFijos))}
+    ${tot('Bolsa por horas', prenPesos(calc.bolsa))}${tot('Horas', horNum(calc.th))}${tot('Valor por hora', prenPesos(calc.vh), 'ok')}</div>`;
+  const celda = (f, c) => {
+    const txt = c.tipo && c.tipo !== 'desc' && !c.base ? c.tipo : horNum(Math.round(c.v * 100) / 100);
+    const cls = [c.pierde ? 'pierde' : '', c.tipo === 'desc' ? 'desc' : '', c.nuevo ? 'nuevo' : '', c.tipo && c.tipo !== 'desc' && !c.base ? 'nov' : ''].filter(Boolean).join(' ');
+    const tit = c.pierde ? 'Pierde la propina de este día. Toca para devolvérsela.' : c.tipo === 'desc' ? 'Descanso: cuenta 7 h' : c.nuevo ? 'Ingreso nuevo: al 50 %' : 'Toca para quitarle la propina de este día';
+    return abierto && !f.fija && !f.fuera ? `<td class="${cls}"><button type="button" data-prop-dia="${f.id}|${c.iso}" title="${tit}">${escapeHtml(txt)}</button></td>` : `<td class="${cls}" title="${tit}">${escapeHtml(txt)}</td>`;
+  };
+  const tabla = `<div class="prop-tabla-box"><table class="prop-tabla">
+    <thead><tr><th scope="col" class="l">Persona</th><th scope="col" class="l">Área</th>${calc.dias.map(iso => `<th scope="col">${escapeHtml(propDiaTxt(iso))}</th>`).join('')}<th scope="col">Horas</th><th scope="col">A pagar</th><th scope="col" class="l">Información</th></tr></thead>
+    <tbody>${calc.filas.map(f => `<tr class="${f.fuera ? 'fuera' : ''}"><th scope="row" class="l">${escapeHtml(f.nombre)}</th><td class="l">${escapeHtml(f.area)}</td>${f.celdas.map(c => celda(f, c)).join('')}
+      <td><b>${horNum(f.th)}</b></td><td><b>${prenPesos(f.pagar)}</b></td><td class="l info">${escapeHtml(f.info || '')}${abierto && !f.fija ? ` <button type="button" class="btn btn-ghost btn-small" data-prop-fuera="${f.id}">${f.fuera ? 'Vuelve a participar' : 'No participa'}</button>` : ''}</td></tr>`).join('')}
+    ${calc.fijos.map(x => `<tr class="fijo"><th scope="row" class="l">${escapeHtml(x.nombre)}</th><td class="l">Monto fijo</td>${calc.dias.map(() => '<td></td>').join('')}<td></td><td><b>${prenPesos(x.valor)}</b></td><td class="l info">Fijo</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td class="l">Total</td><td></td>${calc.totDia.map(t => `<td>${horNum(t)}</td>`).join('')}<td>${horNum(calc.th)}</td><td>${prenPesos(calc.pagado)}</td><td class="l">${Math.abs(calc.pagado - calc.repartir) > 2 ? 'Diferencia por redondeo: ' + prenPesos(calc.pagado - calc.repartir) : ''}</td></tr></tfoot>
+  </table></div>`;
+  const estado = abierto
+    ? `<div class="hor-acciones"><button type="button" class="btn btn-secondary btn-small" data-prop="excel">Descargar (Excel)</button><button type="button" class="btn btn-ok btn-small" data-prop="cerrar">Cerrar período</button></div>
+       <p class="field-help">Toca un día para quitarle la propina de ese día a una persona (ej. llegada tarde sin aviso). Las celdas grises son descansos (7 h); las verdes claras, días al 50 % por ingreso; INCAP., VACAC., PERMISO y FALTA no cuentan.</p>`
+    : `<div class="hor-acciones"><span class="badge ok">Cerrado ${p.cerrado_at ? 'el ' + escapeHtml(fmtFechaHora(p.cerrado_at)) : ''}${p.cerrado_por ? ' por ' + escapeHtml(p.cerrado_por) : ''}</span>
+       <button type="button" class="btn btn-secondary btn-small" data-prop="excel">Descargar (Excel)</button><button type="button" class="btn btn-ghost btn-small" data-prop="reabrir">Reabrir</button></div>`;
+  box.innerHTML = barra + conf + resumen + estado + tabla; PROP.sucio = false;
+}
+function propLeerLista(tipo){
+  return [...document.querySelectorAll(`[data-prop-${tipo}]`)].map(d => { const i = d.querySelectorAll('input');
+    return tipo === 'fijo' ? { nombre: i[0].value.trim(), valor: Math.round(Number(i[1].value) || 0) } : { nombre: i[0].value.trim(), area: i[1].value.trim(), horas_dia: Number(i[2].value) || 0 }; })
+    .filter(x => x.nombre);
+}
+function propLeerForm(){
+  return { desde: document.getElementById('propDesde').value, hasta: document.getElementById('propHasta').value, total: Math.round(Number(document.getElementById('propTotal').value) || 0),
+    pct: Number(document.getElementById('propPct').value) || 90, ingreso_dias: Math.max(0, Math.round(Number(document.getElementById('propIng').value) || 0)),
+    fijos: propLeerLista('fijo'), horas_fijas: propLeerLista('hfija') };
+}
+async function propExcel(){
+  const p = PROP.periodos.find(x => x.id === PROP.sel), c = PROP.calc; if(!p || !c) return;
+  const formato = await elegirFormato('Propinas por horas', EXP_OPC_CSV); if(!formato) return;
+  const cab = ['Persona', 'Área', ...c.dias.map(propDiaTxt), 'Horas', 'A pagar', 'Información'];
+  const filas = c.filas.map(f => [f.nombre, f.area, ...f.celdas.map(x => x.tipo && x.tipo !== 'desc' && !x.base ? x.tipo : Math.round(x.v * 100) / 100), f.th, f.pagar, f.info || ''])
+    .concat(c.fijos.map(x => [x.nombre, 'Monto fijo', ...c.dias.map(() => ''), '', x.valor, 'Fijo']))
+    .concat([['TOTAL', '', ...c.totDia, c.th, c.pagado, '']]);
+  await descargarFilas({ formato, cab, filas, horizontal: true, hoja: 'Propinas', nombre: ['propinas', currentLocation.name, p.desde + '_al_' + p.hasta].join('_'),
+    titulo: 'Propinas por horas · ' + currentLocation.name,
+    subtitulo: `${propDiaTxt(p.desde)} a ${propDiaTxt(p.hasta)} · total ${prenPesos(c.total)} · ${horNum(c.pct)} % = ${prenPesos(c.repartir)} · fijos ${prenPesos(c.sumFijos)} · bolsa ${prenPesos(c.bolsa)} · ${horNum(c.th)} h · valor hora ${prenPesos(c.vh)}${p.estado === 'cerrado' ? ' · cerrado' : ' · SIN CERRAR'}` });
+}
+document.getElementById('horSemana').addEventListener('input', e => { if(HOR.sub === 'propinas' && e.target.closest('.prop-conf')) PROP.sucio = true; });
+document.getElementById('horSemana').addEventListener('change', e => {
+  if(HOR.sub !== 'propinas' || e.target.id !== 'propPeriodo') return;
+  PROP.sel = e.target.value; horPintarPropinas(false);
+});
+document.getElementById('horSemana').addEventListener('click', async e => {
+  if(HOR.sub !== 'propinas') return;
+  const quien = (profile && (profile.name || profile.email)) || '';
+  const p = PROP.periodos.find(x => x.id === PROP.sel);
+  const dia = e.target.closest('[data-prop-dia]'), fuera = e.target.closest('[data-prop-fuera]'), b = e.target.closest('[data-prop]');
+  if(dia && p){
+    const [pid, iso] = dia.dataset.propDia.split('|'), m = PROP.marcas.find(x => x.personal_id === pid && x.fecha === iso);
+    const f = PROP.calc.filas.find(x => x.id === pid);
+    if(m){ if(!confirm('¿Devolverle a ' + f.nombre + ' la propina del ' + propDiaTxt(iso) + '?')) return;
+      const { error } = await supa.from('propina_marcas').delete().eq('id', m.id); if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; } }
+    else { const motivo = prompt(f.nombre + ' pierde la propina del ' + propDiaTxt(iso) + '. Motivo:', 'Llegada tarde sin previo aviso'); if(motivo === null) return;
+      const { error } = await supa.from('propina_marcas').insert({ periodo_id: p.id, personal_id: pid, fecha: iso, motivo: motivo.trim(), por: quien }); if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; } }
+    horPintarPropinas(false); return;
+  }
+  if(fuera && p){
+    const pid = fuera.dataset.propFuera, m = PROP.marcas.find(x => x.personal_id === pid && !x.fecha), f = PROP.calc.filas.find(x => x.id === pid);
+    if(m){ const { error } = await supa.from('propina_marcas').delete().eq('id', m.id); if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; } }
+    else { const motivo = prompt(f.nombre + ' no participa en este período. Motivo:', 'Renuncia sin anticipación'); if(motivo === null) return;
+      const { error } = await supa.from('propina_marcas').insert({ periodo_id: p.id, personal_id: pid, fecha: null, motivo: motivo.trim(), por: quien }); if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; } }
+    horPintarPropinas(false); return;
+  }
+  if(!b) return;
+  const acc = b.dataset.prop;
+  if(acc === 'nuevo'){
+    const ult = PROP.periodos[0], desde = ult ? prenSumarDias(ult.hasta, 1) : prenSumarDias(horHoy(), -13);
+    const nuevo = { location_id: currentLocation.id, desde, hasta: prenSumarDias(desde, 13), total: 0, pct: ult ? ult.pct : 90, fijos: ult ? ult.fijos : [],
+      horas_fijas: ult ? ult.horas_fijas : [], ingreso_dias: ult ? ult.ingreso_dias : 15, creado_por: quien };
+    b.disabled = true;
+    const { data, error } = await supa.from('propina_periodos').insert(nuevo).select().single();
+    b.disabled = false;
+    if(error){ showToast('No se pudo crear: ' + (/duplicate|unique/.test(error.message) ? 'ya hay un período que empieza ese día' : error.message), 'danger'); return; }
+    PROP.sel = data.id; showToast('Período creado: ajusta las fechas y pon el total de propinas', 'ok'); horPintarPropinas(); return;
+  }
+  if(!p) return;
+  if(acc === 'mas-fijo' || acc === 'mas-hfija'){
+    const f = propLeerForm(); if(acc === 'mas-fijo') f.fijos.push({ nombre: ' ', valor: 0 }); else f.horas_fijas.push({ nombre: ' ', area: '', horas_dia: 7 });
+    Object.assign(p, f); await horPintarPropinas(false); PROP.sucio = true; return;
+  }
+  if(acc === 'quitar-fijo' || acc === 'quitar-hfija'){
+    const f = propLeerForm(), i = Number(b.dataset.i); // propLeerForm ya quitó las filas sin nombre
+    const k = acc === 'quitar-fijo' ? 'fijos' : 'horas_fijas', todas = [...document.querySelectorAll(`[data-prop-${acc === 'quitar-fijo' ? 'fijo' : 'hfija'}]`)];
+    const quitar = todas[i] && todas[i].querySelector('input').value.trim();
+    const idx = f[k].findIndex(x => x.nombre === quitar); if(idx >= 0) f[k].splice(idx, 1);
+    Object.assign(p, f); await horPintarPropinas(false); PROP.sucio = true; return;
+  }
+  if(acc === 'guardar'){
+    const f = propLeerForm();
+    if(!f.desde || !f.hasta || f.hasta < f.desde){ showToast('Revisa las fechas del período', 'warn'); return; }
+    if(propDias(f).length > 62){ showToast('El período no puede pasar de 62 días', 'warn'); return; }
+    if(!(f.pct > 0 && f.pct <= 100)){ showToast('El % a repartir debe estar entre 1 y 100', 'warn'); return; }
+    b.disabled = true;
+    const { error } = await supa.from('propina_periodos').update(f).eq('id', p.id);
+    b.disabled = false;
+    if(error){ showToast('No se pudo guardar: ' + error.message, 'danger'); return; }
+    showToast('Guardado', 'ok'); horPintarPropinas(); return;
+  }
+  if(acc === 'borrar'){
+    if(!confirm('¿Eliminar este período de propinas y sus marcas?')) return;
+    const { error } = await supa.from('propina_periodos').delete().eq('id', p.id);
+    if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; }
+    PROP.sel = null; horPintarPropinas(); return;
+  }
+  if(acc === 'excel'){ propExcel(); return; }
+  if(acc === 'cerrar'){
+    const c = PROP.calc;
+    if(!c.total){ showToast('Pon el total de propinas y guarda antes de cerrar', 'warn'); return; }
+        if(PROP.sucio){ showToast('Tienes cambios sin guardar: toca Guardar y recalcular primero', 'warn'); return; }
+    if(!confirm(`¿Cerrar el período? Se reparten ${prenPesos(c.repartir)} (${prenPesos(c.vh)} por hora) y queda congelado.`)) return;
+    const { error } = await supa.from('propina_periodos').update({ estado: 'cerrado', resultado: c, cerrado_por: quien, cerrado_at: new Date().toISOString() }).eq('id', p.id);
+    if(error){ showToast('No se pudo cerrar: ' + error.message, 'danger'); return; }
+    showToast('Período cerrado', 'ok'); horPintarPropinas(); return;
+  }
+  if(acc === 'reabrir'){
+    if(!confirm('¿Reabrir el período? Se vuelve a calcular con las horas de hoy.')) return;
+    const { error } = await supa.from('propina_periodos').update({ estado: 'abierto' }).eq('id', p.id);
+    if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; }
+    horPintarPropinas(); return;
+  }
+});
 
 /* ---------- COLILLA DE PAGO (sql/nomina_colilla.sql) ----------
    Se liquida sobre la pre-nómina: 15 días por quincena (mes comercial de 30). Básico por días pagados, recargos y extras
