@@ -1678,6 +1678,22 @@ nav.tabs button{position:relative;}
 .pren-aviso.warn{background:var(--warn-bg); color:var(--text);} .pren-aviso.warn b{color:var(--warn);}
 .pren-aviso.info{background:var(--info-bg); color:var(--text);} .pren-aviso.info b{color:var(--info);}
 .pren-totales{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap:10px; margin:var(--space-3) 0;}
+.liq-modo{display:inline-flex; background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:3px; gap:2px;}
+.liq-modo button{border:0; background:transparent; padding:8px 14px; border-radius:8px; font:inherit; font-weight:600; color:var(--text-muted); cursor:pointer;}
+.liq-modo button.active{background:var(--surface); color:var(--accent-text, var(--accent)); box-shadow:0 1px 3px rgba(0,0,0,.08);}
+.liq-form{display:flex; flex-wrap:wrap; gap:12px 16px; align-items:flex-end;}
+.liq-form > .field-help{flex-basis:100%; margin:0;}
+.liq-f{display:flex; flex-direction:column; gap:3px; min-width:170px; font-size:13px;}
+.liq-f > span{font-weight:600; color:var(--text-muted); font-size:12px;}
+.liq-f small{color:var(--text-muted); font-size:11px;}
+.liq-mas{flex-basis:100%;} .liq-mas summary{cursor:pointer; color:var(--text-muted); font-size:12.5px;} .liq-mas[open]{display:flex; flex-wrap:wrap; gap:12px 16px;} .liq-mas[open] summary{flex-basis:100%;}
+.liq-tabla .liq-det{color:var(--text-muted); font-size:12.5px;}
+.liq-tabla tr.liq-ded td{color:var(--danger);}
+.liq-tabla tr.liq-tot td{font-weight:700; font-size:15px; background:var(--ok-bg); color:var(--ok);}
+.liq-extra{margin-top:12px; display:flex; flex-direction:column; gap:6px; align-items:flex-start;}
+.liq-extra-f{display:flex; flex-wrap:wrap; gap:6px; align-items:center;} .liq-extra-f input[data-k=concepto]{min-width:220px;} .liq-extra-f input[data-k=valor]{width:130px;}
+.liq-acc{display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:flex-end; margin:12px 0;}
+.liq-chk{display:flex; gap:6px; align-items:center; font-size:13px; margin-right:auto;}
 .prop-top{display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; justify-content:space-between; margin:4px 0 12px;}
 .prop-card{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg,16px); padding:14px 16px; margin:0 0 12px;}
 .prop-periodo{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px 14px; align-items:end;} .prop-periodo .field{margin:0;}
@@ -2482,6 +2498,7 @@ button.prop-c{cursor:pointer;} button.prop-c:hover{outline:2px solid var(--borde
           <button type="button" data-hor-sub="config">Configuración</button>
           <button type="button" data-hor-sub="prenomina" id="horSubPren" hidden>Pre-nómina</button>
           <button type="button" data-hor-sub="propinas" id="horSubProp" hidden>Propinas</button>
+          <button type="button" data-hor-sub="liquidar" id="horSubLiq" hidden>Liquidaciones</button>
         </div>
       </div>
       <div id="horSemana"></div>
@@ -6518,6 +6535,7 @@ function horPintar(){
   else if(HOR.sub === 'registro' && HOR.editor) horPintarRegistro();
   else if(HOR.sub === 'prenomina' && horVeNomina()) horPintarPrenomina();
   else if(HOR.sub === 'propinas' && propVe()) horPintarPropinas();
+  else if(HOR.sub === 'liquidar' && propVe()) horPintarLiquidar();
   else if(HOR.sub === 'quincena' && horLee()) horPintarQuincena();
   else if(HOR.sub === 'enturno' && HOR.editor) horPintarEnTurno();
   else horPintarSemana();
@@ -6545,10 +6563,11 @@ function horPintarSub(){
   tabs.hidden = !horLee();
   document.getElementById('horSubPren').hidden = !horVeNomina();
   document.getElementById('horSubProp').hidden = !propVe();
+  document.getElementById('horSubLiq').hidden = !propVe();
   // Recursos humanos solo ve Semana, Novedades, Quincena y Pre-nómina.
-  tabs.querySelectorAll('[data-hor-sub]').forEach(b => { if(b.id !== 'horSubPren' && b.id !== 'horSubProp') b.hidden = esRrhh() && !['semana', 'novedades', 'quincena'].includes(b.dataset.horSub); });
-  if((HOR.sub === 'prenomina' && !horVeNomina()) || (HOR.sub === 'propinas' && !propVe())) HOR.sub = 'semana';
-  if(esRrhh() && !['semana', 'novedades', 'quincena', 'prenomina', 'propinas'].includes(HOR.sub)) HOR.sub = 'prenomina';
+  tabs.querySelectorAll('[data-hor-sub]').forEach(b => { if(!['horSubPren', 'horSubProp', 'horSubLiq'].includes(b.id)) b.hidden = esRrhh() && !['semana', 'novedades', 'quincena'].includes(b.dataset.horSub); });
+  if((HOR.sub === 'prenomina' && !horVeNomina()) || ((HOR.sub === 'propinas' || HOR.sub === 'liquidar') && !propVe())) HOR.sub = 'semana';
+  if(esRrhh() && !['semana', 'novedades', 'quincena', 'prenomina', 'propinas', 'liquidar'].includes(HOR.sub)) HOR.sub = 'prenomina';
   tabs.querySelectorAll('[data-hor-sub]').forEach(b => b.classList.toggle('active', b.dataset.horSub === HOR.sub));
   document.getElementById('horSemana').hidden = HOR.sub === 'config';
   document.getElementById('horConfig').hidden = HOR.sub !== 'config';
@@ -8316,6 +8335,306 @@ document.getElementById('horSemana').addEventListener('click', async e => {
     if(error){ showToast('No se pudo: ' + error.message, 'danger'); return; }
     horPintarPropinas(); return;
   }
+});
+
+/* ---------- LIQUIDACIONES DEFINITIVAS Y VACACIONES (sql/nomina_liquidaciones.sql) · solo Recursos humanos ----------
+   Por área y por persona. Días en base 360 (mes de 30 días), como se liquida en Colombia.
+   Definitiva: salario pendiente (+ auxilio si gana hasta 2 mínimos), prima del semestre, cesantías e intereses (12 %)
+   del año, vacaciones pendientes (15 días hábiles por año, menos las disfrutadas) e indemnización si es despido sin
+   justa causa (art. 64 CST). Salario variable: base = promedio de lo devengado en los últimos 12 meses.
+   Salud y pensión (4 % + 4 %) solo sobre el salario pendiente y otros pagos salariales.
+   Vacaciones: días hábiles de lunes a sábado sin festivos; se pagan los días calendario al valor del día promedio,
+   igual que en la pre-nómina. Se pueden registrar como novedad. Cada documento generado se guarda (foto). */
+const LIQ = { modo: 'definitiva', personal: [], sel: '', info: null, hist: [], histError: '', f: {}, extra: [] };
+const LIQ_MOTIVOS = { renuncia: 'Renuncia voluntaria', justa: 'Despido con justa causa', sinjusta: 'Despido sin justa causa', fin: 'Terminación del contrato a término fijo', mutuo: 'Mutuo acuerdo', prueba: 'Terminación en periodo de prueba' };
+function liqD360(a, b){ // días entre a y b (ambos incluidos) en base 360
+  if(!a || !b || b < a) return 0;
+  const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number);
+  const fin = (y, m, d) => d === new Date(y, m, 0).getDate() ? 30 : Math.min(d, 30);
+  return (y2 - y1) * 360 + (m2 - m1) * 30 + (fin(y2, m2, d2) - Math.min(d1, 30)) + 1;
+}
+function liqHabil(iso, fest){ return new Date(iso + 'T12:00:00').getDay() !== 0 && !fest[iso]; }
+function liqFechaTxt(iso){ return iso ? new Date(iso + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'; }
+function liqTiempo(d){ const a = Math.floor(d / 360), m = Math.floor(d % 360 / 30), dd = d % 30;
+  return [a ? a + (a === 1 ? ' año' : ' años') : '', m ? m + (m === 1 ? ' mes' : ' meses') : '', dd ? dd + (dd === 1 ? ' día' : ' días') : ''].filter(Boolean).join(', ') || '0 días'; }
+async function liqCargarPersonal(){
+  const [p, h] = await Promise.all([
+    supa.from('horario_personal').select('*').eq('area_id', HOR.areaId).order('activo', { ascending: false }).order('nombre'),
+    supa.from('nomina_liquidaciones').select('id, personal_id, nombre, tipo, fecha, total, creado_por, created_at').eq('area_id', HOR.areaId).order('created_at', { ascending: false }).limit(40),
+  ]);
+  LIQ.personal = p.data || []; LIQ.hist = h.data || [];
+  LIQ.histError = h.error ? (/nomina_liquidaciones/.test(h.error.message) ? 'Falta correr sql/nomina_liquidaciones.sql en Supabase para guardar el historial.' : h.error.message) : '';
+  if(!LIQ.personal.some(x => x.id === LIQ.sel)) LIQ.sel = '';
+}
+// Salario, promedio de 12 meses, vacaciones disfrutadas, festivos y valores del año de una persona.
+async function liqCargarInfo(id){
+  const p = LIQ.personal.find(x => x.id === id); if(!p) return null;
+  const hoy = horHoy(), hace = prenSumarDias(hoy, -365);
+  const [sal, hist, nov, fes, val] = await Promise.all([
+    supa.from('horario_salarios').select('salario').eq('personal_id', id).maybeSingle(),
+    supa.from('nomina_horas_quincena').select('desde, devengado').eq('personal_id', id).gte('desde', hace).order('desde'),
+    supa.from('horario_novedades').select('desde, hasta, tipo').eq('personal_id', id).eq('tipo', 'vacaciones').order('desde'),
+    supa.from('horario_festivos').select('fecha, nombre'),
+    supa.from('nomina_valores_anio').select('*').order('vigente_desde'),
+  ]);
+  const fest = {}; (fes.data || []).forEach(x => { fest[x.fecha] = x.nombre; });
+  const v = (val.data || []).filter(x => x.vigente_desde <= hoy).pop();
+  const salario = sal.data ? Number(sal.data.salario) : 0;
+  const q = (hist.data || []).filter(x => x.devengado !== null && x.devengado !== undefined);
+  const promMes = q.length ? q.reduce((t, x) => t + Number(x.devengado), 0) / q.length * 2 : 0;
+  return { p, salario, promMes, quincenas: q.length, vacNov: nov.data || [], fest,
+    smmlv: v ? Number(v.smmlv) : prenPct('smmlv', 1750905), aux: v ? Number(v.auxilio_transporte) : prenPct('auxilio_transporte', 249095) };
+}
+// Días hábiles de vacaciones ya disfrutados (novedades de vacaciones desde la fecha de ingreso).
+function liqVacTomadas(info, ingreso, hasta){
+  let n = 0;
+  info.vacNov.forEach(x => { for(let d = x.desde < ingreso ? ingreso : x.desde; d <= x.hasta && d <= hasta; d = prenSumarDias(d, 1)) if(liqHabil(d, info.fest)) n++; });
+  return n;
+}
+function liqBase(info){ // salario base para prestaciones: el fijo, o el promedio si es variable y es mayor
+  const variable = !info.p.salario_fijo && info.promMes > info.salario;
+  return { base: variable ? Math.round(info.promMes) : info.salario, variable };
+}
+function liqCalcularDefinitiva(info, f){
+  const ingreso = f.ingreso, retiro = f.retiro;
+  const { base, variable } = liqBase(info), sal = info.salario, conAux = sal > 0 && sal <= 2 * info.smmlv;
+  const auxMes = conAux ? info.aux : 0, basePrest = base + auxMes, diaSal = sal / 30, diaBase = base / 30;
+  const lineas = [], ded = [];
+  const L = (concepto, detalle, valor, extra) => { valor = Math.round(valor); if(valor) lineas.push({ concepto, detalle, valor, ...extra }); return valor; };
+  // Salario y auxilio pendientes
+  const dPend = liqD360(prenSumarDias(f.pagadoHasta, 1), retiro);
+  const salPend = L('Salario pendiente', `${dPend} días × ${prenPesos(diaSal)} (${prenPesos(sal)} ÷ 30)`, diaSal * dPend, { salarial: true });
+  L('Auxilio de transporte pendiente', `${dPend} días × ${prenPesos(info.aux / 30)}`, conAux ? info.aux / 30 * dPend : 0);
+  // Prima del semestre
+  const y = retiro.slice(0, 4), iniSem = retiro.slice(5, 7) <= '06' ? y + '-01-01' : y + '-07-01';
+  const dPrima = liqD360(f.primaDesde || (ingreso > iniSem ? ingreso : iniSem), retiro);
+  L('Prima de servicios', `${prenPesos(basePrest)} × ${dPrima} días ÷ 360`, basePrest * dPrima / 360);
+  // Cesantías e intereses del año
+  const dCes = liqD360(f.cesDesde || (ingreso > y + '-01-01' ? ingreso : y + '-01-01'), retiro);
+  const ces = L('Cesantías', `${prenPesos(basePrest)} × ${dCes} días ÷ 360`, basePrest * dCes / 360);
+  L('Intereses sobre cesantías', `${prenPesos(ces)} × ${dCes} días × 12 % ÷ 360`, ces * dCes * 0.12 / 360);
+  // Vacaciones
+  const dTotal = liqD360(ingreso, retiro), causadas = Math.round(dTotal * 15 / 360 * 100) / 100;
+  const tomadas = f.vacTomadas === '' || f.vacTomadas === undefined ? liqVacTomadas(info, ingreso, retiro) : Number(f.vacTomadas);
+  const vacPend = Math.max(0, Math.round((causadas - tomadas) * 100) / 100);
+  L('Vacaciones pendientes', `${horNum(vacPend)} días (${horNum(causadas)} causados − ${horNum(tomadas)} disfrutados) × ${prenPesos(diaBase)}`, diaBase * vacPend);
+  // Indemnización (art. 64 CST)
+  let indem = 0, indemTxt = '';
+  if(f.motivo === 'sinjusta'){
+    if(f.contrato === 'fijo' && f.finContrato){
+      const dias = Math.max(15, liqD360(prenSumarDias(retiro, 1), f.finContrato));
+      indem = diaBase * dias; indemTxt = `${dias} días que faltaban del contrato × ${prenPesos(diaBase)}`;
+    } else {
+      const alto = base >= 10 * info.smmlv, primero = alto ? 20 : 30, sig = alto ? 15 : 20, anios = dTotal / 360;
+      const dias = primero + (anios > 1 ? sig * (anios - 1) : 0);
+      indem = diaBase * dias; indemTxt = `${horNum(Math.round(dias * 100) / 100)} días (${primero} por el primer año + ${sig} por cada año siguiente, proporcional) × ${prenPesos(diaBase)}`;
+    }
+  }
+  L('Indemnización por despido sin justa causa', indemTxt, indem);
+  (f.extra || []).filter(x => x.tipo !== 'ded' && Number(x.valor) > 0).forEach(x => L(x.concepto || 'Otro pago', x.tipo === 'sal' ? 'pago salarial' : 'pago no salarial', Number(x.valor), { salarial: x.tipo === 'sal' }));
+  const ibc = lineas.filter(x => x.salarial).reduce((t, x) => t + x.valor, 0);
+  if(ibc){ ded.push({ concepto: 'Salud (4 %)', detalle: 'sobre ' + prenPesos(ibc), valor: Math.round(ibc * 0.04) }); ded.push({ concepto: 'Pensión (4 %)', detalle: 'sobre ' + prenPesos(ibc), valor: Math.round(ibc * 0.04) }); }
+  (f.extra || []).filter(x => x.tipo === 'ded' && Number(x.valor) > 0).forEach(x => ded.push({ concepto: x.concepto || 'Descuento', detalle: '', valor: Math.round(Number(x.valor)) }));
+  const dev = lineas.reduce((t, x) => t + x.valor, 0), tded = ded.reduce((t, x) => t + x.valor, 0);
+  return { lineas, ded, dev, tded, neto: dev - tded, base, variable, sal, auxMes, dTotal, causadas, tomadas, vacPend, dPend, salPend };
+}
+function liqCalcularVacaciones(info, f){
+  const { base, variable } = liqBase(info), diaBase = base / 30;
+  const hasta = f.inicio || horHoy(), dTotal = liqD360(f.ingreso, prenSumarDias(hasta, -1));
+  const causadas = Math.round(dTotal * 15 / 360 * 100) / 100;
+  const tomadas = f.vacTomadas === '' || f.vacTomadas === undefined ? liqVacTomadas(info, f.ingreso, prenSumarDias(hasta, -1)) : Number(f.vacTomadas);
+  const pend = Math.max(0, Math.round((causadas - tomadas) * 100) / 100);
+  const habiles = Math.max(1, Math.round(Number(f.dias) || 15));
+  let d = f.inicio, n = 0, fin = f.inicio, cal = 0;
+  while(n < habiles && cal < 120){ if(liqHabil(d, info.fest)){ n++; fin = d; } d = prenSumarDias(d, 1); cal++; }
+  // Los domingos y festivos que caen después del último día hábil también son de descanso: se regresa el siguiente hábil.
+  let regreso = prenSumarDias(fin, 1); while(!liqHabil(regreso, info.fest)) regreso = prenSumarDias(regreso, 1);
+  const calendario = Math.round((new Date(fin + 'T12:00:00') - new Date(f.inicio + 'T12:00:00')) / 864e5) + 1;
+  return { base, variable, diaBase, causadas, tomadas, pend, habiles, fin, regreso, calendario, valor: Math.round(diaBase * calendario), dTotal, quedan: Math.round((pend - habiles) * 100) / 100 };
+}
+function liqDefaults(info){
+  const hoy = horHoy(), dia = +hoy.slice(8, 10);
+  const pagado = dia > 15 ? hoy.slice(0, 8) + '15' : horIso(new Date(+hoy.slice(0, 4), +hoy.slice(5, 7) - 1, 0));
+  return { ingreso: info.p.fecha_ingreso || '', retiro: info.p.fecha_retiro || hoy, pagadoHasta: pagado, motivo: 'renuncia', contrato: 'indefinido', finContrato: '', vacTomadas: '', primaDesde: '', cesDesde: '',
+    inicio: prenSumarDias(hoy, 1), dias: 15, extra: [], inactivar: true };
+}
+async function horPintarLiquidar(recargar){
+  const box = document.getElementById('horSemana');
+  if(!propVe()){ box.innerHTML = '<div class="empty-note">Las liquidaciones solo las ve Recursos humanos.</div>'; return; }
+  if(recargar !== false){ box.innerHTML = '<div class="empty-note">Cargando...</div>'; await liqCargarPersonal(); }
+  const f = LIQ.f, info = LIQ.info && LIQ.info.p.id === LIQ.sel ? LIQ.info : null, $ = prenPesos, e = escapeHtml;
+  const per = LIQ.personal.map(p => `<option value="${p.id}" ${p.id === LIQ.sel ? 'selected' : ''}>${e(p.nombre)}${p.activo === false ? ' (inactivo)' : ''}</option>`).join('');
+  let cuerpo = '';
+  if(!LIQ.sel) cuerpo = '<div class="empty-note">Elige una persona para calcular.</div>';
+  else if(!info) cuerpo = '<div class="empty-note">Cargando...</div>';
+  else if(!info.salario) cuerpo = '<div class="empty-note">Esta persona no tiene salario cargado. Cárgalo en Configuración → Personal.</div>';
+  else {
+    const fecha = (id, lab, val, ayuda) => `<label class="liq-f"><span>${lab}</span><input type="date" id="${id}" value="${e(val || '')}">${ayuda ? `<small>${ayuda}</small>` : ''}</label>`;
+    const { base, variable } = liqBase(info);
+    const baseTxt = `<p class="field-help">Salario ${$(info.salario)}${info.p.salario_fijo ? ' (fijo)' : ''}${info.quincenas ? ` · promedio último año ${$(Math.round(info.promMes))} (${info.quincenas} quincenas)` : ''} · base para liquidar <b>${$(base)}</b>${variable ? ' (salario variable: se usa el promedio)' : ''}${info.salario <= 2 * info.smmlv ? ' · con auxilio de transporte' : ''}.</p>`;
+    if(!f.ingreso) cuerpo = `<div class="prop-card liq-form">${fecha('liqIngreso', 'Fecha de ingreso', '', 'Falta la fecha de ingreso de esta persona: escríbela para calcular.')}</div>`;
+    else if(LIQ.modo === 'definitiva'){
+      const c = liqCalcularDefinitiva(info, { ...f, extra: LIQ.extra }); LIQ.calc = c;
+      cuerpo = `<div class="prop-card liq-form">
+        ${fecha('liqIngreso', 'Fecha de ingreso', f.ingreso)}${fecha('liqRetiro', 'Fecha de retiro (último día)', f.retiro)}
+        ${fecha('liqPagado', 'Salario pagado hasta', f.pagadoHasta, 'última quincena pagada')}
+        <label class="liq-f"><span>Motivo</span><select id="liqMotivo">${Object.entries(LIQ_MOTIVOS).map(([k, v]) => `<option value="${k}" ${f.motivo === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        ${f.motivo === 'sinjusta' ? `<label class="liq-f"><span>Contrato</span><select id="liqContrato"><option value="indefinido" ${f.contrato !== 'fijo' ? 'selected' : ''}>Término indefinido</option><option value="fijo" ${f.contrato === 'fijo' ? 'selected' : ''}>Término fijo</option></select></label>
+          ${f.contrato === 'fijo' ? fecha('liqFinContrato', 'Fin del contrato', f.finContrato) : ''}` : ''}
+        <label class="liq-f"><span>Vacaciones disfrutadas (días hábiles)</span><input type="number" id="liqVacTom" min="0" step="0.5" value="${e(String(f.vacTomadas))}" placeholder="${horNum(c.tomadas)} según novedades"><small>vacío = las novedades de vacaciones</small></label>
+        <details class="liq-mas"><summary>Fechas de corte (si ya se pagó o consignó algo)</summary>
+          ${fecha('liqPrimaDesde', 'Prima desde', f.primaDesde, 'vacío = inicio del semestre o ingreso')}${fecha('liqCesDesde', 'Cesantías desde', f.cesDesde, 'vacío = 1 de enero o ingreso')}</details>
+        ${baseTxt}</div>
+      <div class="prop-kpis"><div class="prop-kpi"><span>Tiempo trabajado</span><b>${liqTiempo(c.dTotal)}</b><small>${c.dTotal} días</small></div>
+        <div class="prop-kpi"><span>Total pagos</span><b>${$(c.dev)}</b></div><div class="prop-kpi neg"><span>Descuentos</span><b>${$(c.tded)}</b></div>
+        <div class="prop-kpi hero"><span>Neto a pagar</span><b>${$(c.neto)}</b></div></div>
+      <div class="prop-card"><table class="hor-tabla liq-tabla"><thead><tr><th>Concepto</th><th>Cómo se calcula</th><th class="num">Valor</th></tr></thead><tbody>
+        ${c.lineas.map(x => `<tr><td>${e(x.concepto)}</td><td class="liq-det">${e(x.detalle)}</td><td class="num">${$(x.valor)}</td></tr>`).join('')}
+        ${c.ded.map(x => `<tr class="liq-ded"><td>${e(x.concepto)}</td><td class="liq-det">${e(x.detalle)}</td><td class="num">− ${$(x.valor)}</td></tr>`).join('')}
+        <tr class="liq-tot"><td colspan="2">Neto a pagar</td><td class="num">${$(c.neto)}</td></tr></tbody></table>
+        ${liqExtraHtml()}</div>
+      <div class="liq-acc"><label class="liq-chk"><input type="checkbox" id="liqInactivar" ${f.inactivar ? 'checked' : ''}> Al guardar, marcar a ${e(info.p.nombre)} como inactivo</label>
+        <button type="button" class="btn btn-primary" data-liq="generar">Generar liquidación</button></div>
+      <p class="prop-ley">Las cesantías de años anteriores ya debían estar consignadas en el fondo. No incluye retención en la fuente. Debe pagarse el día del retiro: si no, corre la indemnización moratoria (art. 65 CST).</p>`;
+    } else {
+      const c = liqCalcularVacaciones(info, f); LIQ.calc = c;
+      cuerpo = `<div class="prop-card liq-form">
+        ${fecha('liqIngreso', 'Fecha de ingreso', f.ingreso)}${fecha('liqInicio', 'Sale a vacaciones el', f.inicio)}
+        <label class="liq-f"><span>Días hábiles a disfrutar</span><input type="number" id="liqDias" min="1" max="60" step="1" value="${e(String(f.dias))}"></label>
+        <label class="liq-f"><span>Vacaciones ya disfrutadas (días hábiles)</span><input type="number" id="liqVacTom" min="0" step="0.5" value="${e(String(f.vacTomadas))}" placeholder="${horNum(c.tomadas)} según novedades"><small>vacío = las novedades de vacaciones</small></label>
+        ${baseTxt}</div>
+      <div class="prop-kpis"><div class="prop-kpi"><span>Días pendientes hoy</span><b>${horNum(c.pend)}</b><small>${horNum(c.causadas)} causados − ${horNum(c.tomadas)} disfrutados</small></div>
+        <div class="prop-kpi"><span>Del ${propDiaTxt(f.inicio)} al ${propDiaTxt(c.fin)}</span><b>${c.habiles} hábiles</b><small>${c.calendario} días calendario · regresa el ${propDiaTxt(c.regreso)}</small></div>
+        <div class="prop-kpi"><span>Valor del día</span><b>${$(c.diaBase)}</b><small>${c.variable ? 'promedio del último año' : 'salario ÷ 30'}</small></div>
+        <div class="prop-kpi hero"><span>Valor de las vacaciones</span><b>${$(c.valor)}</b><small>${c.calendario} días × valor del día</small></div></div>
+      ${c.quedan < 0 ? `<p class="prop-aviso">Toma ${horNum(-c.quedan)} días más de los que tiene causados (vacaciones anticipadas).</p>` : `<p class="field-help">Después le quedan ${horNum(c.quedan)} días pendientes.</p>`}
+      <div class="liq-acc"><button type="button" class="btn btn-secondary" data-liq="novedad">Registrar en Novedades</button>
+        <button type="button" class="btn btn-primary" data-liq="generar">Generar constancia de vacaciones</button></div>
+      <p class="prop-ley">Sábado es día hábil; domingos y festivos no. Se pagan los días calendario del periodo al valor del día (como en la pre-nómina). Se causan 15 días hábiles por año trabajado.</p>`;
+    }
+  }
+  const hist = LIQ.histError ? `<p class="field-help">${e(LIQ.histError)}</p>` : LIQ.hist.length ? `<table class="hor-tabla"><thead><tr><th>Fecha</th><th>Persona</th><th>Tipo</th><th class="num">Total</th><th>Hecha por</th><th></th></tr></thead><tbody>
+    ${LIQ.hist.map(h => `<tr><td>${e(h.fecha)}</td><td>${e(h.nombre)}</td><td>${h.tipo === 'definitiva' ? 'Liquidación definitiva' : 'Vacaciones'}</td><td class="num">${$(h.total)}</td><td>${e(h.creado_por || '')}</td>
+      <td><button type="button" class="btn btn-ghost btn-small" data-liq-ver="${h.id}">Ver</button> <button type="button" class="btn btn-ghost btn-small" data-liq-borrar="${h.id}">Borrar</button></td></tr>`).join('')}</tbody></table>` : '<p class="field-help">Aún no hay documentos generados en esta área.</p>';
+  box.innerHTML = `<div class="prop-top"><div class="liq-modo" role="tablist">
+      <button type="button" data-liq-modo="definitiva" class="${LIQ.modo === 'definitiva' ? 'active' : ''}">Liquidación definitiva</button>
+      <button type="button" data-liq-modo="vacaciones" class="${LIQ.modo === 'vacaciones' ? 'active' : ''}">Vacaciones</button></div>
+    <label class="liq-f"><span>Persona</span><select id="liqPersona"><option value="">Elige…</option>${per}</select></label></div>
+    ${cuerpo}<h4 style="margin:18px 0 6px">Documentos generados</h4>${hist}`;
+}
+function liqExtraHtml(){
+  const e = escapeHtml;
+  return `<div class="liq-extra"><b>Otros pagos y descuentos</b>
+    ${LIQ.extra.map((x, i) => `<div class="liq-extra-f"><select data-liq-x="${i}" data-k="tipo"><option value="ded" ${x.tipo === 'ded' ? 'selected' : ''}>Descuento</option><option value="sal" ${x.tipo === 'sal' ? 'selected' : ''}>Pago salarial</option><option value="nosal" ${x.tipo === 'nosal' ? 'selected' : ''}>Pago no salarial</option></select>
+      <input data-liq-x="${i}" data-k="concepto" value="${e(x.concepto)}" placeholder="Concepto (préstamo, recargos pendientes…)" maxlength="120"><input data-liq-x="${i}" data-k="valor" type="number" min="0" step="1" inputmode="numeric" value="${e(String(x.valor))}" placeholder="$">
+      <button type="button" class="btn btn-ghost btn-small" data-liq-xq="${i}">Quitar</button></div>`).join('')}
+    <button type="button" class="btn btn-ghost btn-small" data-liq="mas">+ Agregar</button></div>`;
+}
+async function liqElegir(id){
+  LIQ.sel = id; LIQ.info = null; LIQ.extra = [];
+  horPintarLiquidar(false);
+  if(!id) return;
+  const info = await liqCargarInfo(id);
+  if(LIQ.sel !== id) return;
+  LIQ.info = info; LIQ.f = liqDefaults(info);
+  horPintarLiquidar(false);
+}
+function liqDocHtml(d, emp){
+  const $ = prenPesos, e = escapeHtml;
+  const fila = x => `<tr><td>${e(x.concepto)}${x.detalle ? `<small>${e(x.detalle)}</small>` : ''}</td><td class="v">${$(x.valor)}</td></tr>`;
+  const datos = d.tipo === 'definitiva'
+    ? [['Documento', d.documento || '—'], ['Cargo', d.cargo || '—'], ['Fecha de ingreso', liqFechaTxt(d.ingreso)], ['Fecha de retiro', liqFechaTxt(d.retiro)], ['Tiempo trabajado', liqTiempo(d.c.dTotal)], ['Motivo', LIQ_MOTIVOS[d.motivo] || d.motivo], ['Salario', $(d.c.sal)], ['Base para liquidar', $(d.c.base) + (d.c.variable ? ' (promedio)' : '') + (d.c.auxMes ? ' + auxilio ' + $(d.c.auxMes) : '')]]
+    : [['Documento', d.documento || '—'], ['Cargo', d.cargo || '—'], ['Fecha de ingreso', liqFechaTxt(d.ingreso)], ['Sale a vacaciones', liqFechaTxt(d.inicio)], ['Último día de vacaciones', liqFechaTxt(d.c.fin)], ['Regresa a trabajar', liqFechaTxt(d.c.regreso)], ['Días hábiles', String(d.c.habiles)], ['Días calendario', String(d.c.calendario)]];
+  const cuerpo = d.tipo === 'definitiva'
+    ? `<h3>Pagos</h3><table>${d.c.lineas.map(fila).join('')}<tr class="tot"><td>Total pagos</td><td class="v">${$(d.c.dev)}</td></tr></table>
+       ${d.c.ded.length ? `<h3>Descuentos</h3><table>${d.c.ded.map(fila).join('')}<tr class="tot"><td>Total descuentos</td><td class="v">${$(d.c.tded)}</td></tr></table>` : ''}
+       <div class="neto"><span>Neto a pagar</span><b>${$(d.c.neto)}</b></div>
+       <p class="nota">Con el pago de esta liquidación el trabajador declara recibir los salarios y prestaciones sociales aquí relacionados. Las cesantías de años anteriores fueron consignadas al fondo de cesantías. Días liquidados en base 360.</p>`
+    : `<h3>Saldo de vacaciones</h3><table><tr><td>Días causados<small>${liqTiempo(d.c.dTotal)} trabajados × 15 ÷ 360</small></td><td class="v">${horNum(d.c.causadas)}</td></tr>
+         <tr><td>Días ya disfrutados</td><td class="v">${horNum(d.c.tomadas)}</td></tr><tr><td>Días de este periodo</td><td class="v">${d.c.habiles}</td></tr>
+         <tr class="tot"><td>Quedan pendientes</td><td class="v">${horNum(d.c.quedan)}</td></tr></table>
+       <h3>Pago</h3><table><tr><td>Valor del día<small>${d.c.variable ? 'promedio de lo devengado el último año' : 'salario ÷ 30'}</small></td><td class="v">${$(d.c.diaBase)}</td></tr>
+         <tr class="tot"><td>Valor de las vacaciones (${d.c.calendario} días calendario)</td><td class="v">${$(d.c.valor)}</td></tr></table>
+       <p class="nota">Se concede el disfrute de vacaciones remuneradas según los artículos 186 y siguientes del Código Sustantivo del Trabajo. El valor se paga en la nómina con los descuentos de ley.</p>`;
+  return `<div class="col"><header><div><b>${e(emp.razon)}</b><small>NIT ${e(emp.nit || '—')}</small><small>${e(emp.dir || '')}</small></div>
+    <div class="t"><b>${d.tipo === 'definitiva' ? 'Liquidación definitiva de contrato' : 'Constancia de vacaciones'}</b><small>${e(emp.punto)} · ${e(emp.areaNombre)}</small><small>Fecha: ${liqFechaTxt(d.fecha)}</small></div></header>
+    <div class="hola"><div><h2>${e(d.nombre)}</h2></div>${d.tipo === 'definitiva' ? `<div class="recibes"><span>Neto a pagar</span><b>${$(d.c.neto)}</b></div>` : `<div class="recibes"><span>Vacaciones</span><b>${d.c.habiles} días hábiles</b></div>`}</div>
+    <div class="datos">${datos.map(([k, v]) => `<div><span>${k}</span><b>${e(v)}</b></div>`).join('')}</div>
+    ${cuerpo}
+    <div class="firmas"><div>Firma del empleador</div><div>Firma del trabajador · C. C. ${e(d.documento || '')}</div></div></div>`;
+}
+async function liqAbrirDoc(d){
+  const w = window.open('', '_blank');
+  if(!w){ showToast('El navegador bloqueó la ventana: permite las ventanas emergentes', 'warn'); return; }
+  const emp = await prenEmpresa();
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${d.tipo === 'definitiva' ? 'Liquidación' : 'Vacaciones'} ${escapeHtml(d.nombre)}</title><style>
+    body{font:13px/1.45 system-ui,'Segoe UI',sans-serif; color:#1d2733; margin:0; background:#eef1f4;}
+    .col{background:#fff; max-width:760px; margin:16px auto; padding:22px 26px; border-radius:12px;}
+    header{display:flex; justify-content:space-between; gap:16px; border-bottom:1px solid #d9dee5; padding-bottom:10px;} header .t{text-align:right;} header small{display:block; color:#6b7480; font-size:11.5px;}
+    .hola{display:flex; justify-content:space-between; align-items:center; gap:16px; margin:16px 0 10px;} .hola h2{margin:0; font-size:22px;}
+    .recibes{background:#1f6f43; color:#fff; border-radius:10px; padding:10px 16px; text-align:right; white-space:nowrap;} .recibes span{display:block; font-size:12px; opacity:.85;} .recibes b{font-size:22px;}
+    .datos{display:grid; grid-template-columns:repeat(4,1fr); gap:8px;} .datos div{background:#f4f6f8; border-radius:8px; padding:7px 10px;} .datos span{display:block; font-size:11px; color:#6b7480;} .datos b{font-size:13.5px;}
+    h3{margin:16px 0 2px; font-size:14px; color:#1f3a5f;}
+    table{width:100%; border-collapse:collapse;} td{padding:6px; border-bottom:1px solid #e8ebef; vertical-align:top;} td small{display:block; color:#6b7480; font-size:11.5px;}
+    .v{text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums;} tr.tot td{font-weight:700; border-bottom:none; background:#f4f6f8;}
+    .neto{display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding:12px 14px; background:#e3f2e8; border-radius:10px; font-size:16px;} .neto b{font-size:22px; color:#1f6f43;}
+    .nota{font-size:11.5px; color:#6b7480; margin-top:10px;} .firmas{display:flex; gap:40px; margin-top:56px;} .firmas div{flex:1; border-top:1px solid #1d2733; padding-top:4px; font-size:11.5px; color:#6b7480;}
+    .barra{max-width:760px; margin:16px auto 0; display:flex; justify-content:flex-end;} .barra button{font:inherit; padding:8px 16px; border-radius:6px; border:1px solid #1d2733; background:#1d2733; color:#fff; cursor:pointer;}
+    @media (max-width:600px){ header,.hola{flex-direction:column; align-items:stretch;} header .t,.recibes{text-align:left;} .datos{grid-template-columns:repeat(2,1fr);} .col{padding:16px; margin:8px;} }
+    @media print{ body{background:#fff;} .col{margin:0; border-radius:0; max-width:none;} .barra{display:none;} .recibes,.neto,.datos div,tr.tot td{-webkit-print-color-adjust:exact; print-color-adjust:exact;} }
+  </style></head><body><div class="barra"><button onclick="print()">Imprimir o guardar PDF</button></div>${liqDocHtml(d, emp)}</body></html>`);
+  w.document.close();
+}
+async function liqGenerar(){
+  const info = LIQ.info, c = LIQ.calc, f = LIQ.f; if(!info || !c) return;
+  if(LIQ.modo === 'definitiva' && f.retiro < f.ingreso){ showToast('La fecha de retiro es antes del ingreso', 'warn'); return; }
+  const d = { tipo: LIQ.modo, nombre: info.p.nombre, documento: info.p.documento || '', cargo: info.p.cargo || '', fecha: horHoy(), ingreso: f.ingreso,
+    retiro: f.retiro, motivo: f.motivo, inicio: f.inicio, c };
+  liqAbrirDoc(d);
+  const total = LIQ.modo === 'definitiva' ? c.neto : c.valor;
+  const { error } = await supa.from('nomina_liquidaciones').insert({ area_id: HOR.areaId, personal_id: info.p.id, nombre: info.p.nombre, tipo: LIQ.modo,
+    fecha: LIQ.modo === 'definitiva' ? f.retiro : f.inicio, total, datos: d, creado_por: profile.name || session.user.email });
+  if(error){ showToast(/nomina_liquidaciones/.test(error.message) ? 'Documento listo, pero no se guardó: falta correr sql/nomina_liquidaciones.sql' : 'Documento listo, pero no se guardó: ' + error.message, 'warn'); return; }
+  const cambios = {};
+  if(info.p.fecha_ingreso !== f.ingreso) cambios.fecha_ingreso = f.ingreso;
+  if(LIQ.modo === 'definitiva'){ cambios.fecha_retiro = f.retiro; if(f.inactivar) cambios.activo = false; }
+  let aviso = '';
+  if(Object.keys(cambios).length){ const r = await supa.from('horario_personal').update(cambios).eq('id', info.p.id); if(r.error) aviso = ' (no se pudo actualizar la ficha de la persona)'; else Object.assign(info.p, cambios); }
+  showToast('Documento guardado' + aviso, aviso ? 'warn' : 'ok');
+  await liqCargarPersonal(); horPintarLiquidar(false);
+}
+async function liqRegistrarNovedad(){
+  const info = LIQ.info, c = LIQ.calc, f = LIQ.f; if(!info || !c) return;
+  const { error } = await supa.from('horario_novedades').insert({ area_id: HOR.areaId, personal_id: info.p.id, tipo: 'vacaciones', desde: f.inicio, hasta: c.fin,
+    nota: `${c.habiles} días hábiles · regresa el ${c.regreso}`, creado_por: profile.name || session.user.email });
+  if(error){ showToast(/row-level security/i.test(error.message) ? 'Esas fechas están en una quincena cerrada o no tienes permiso' : 'No se pudo guardar: ' + error.message, 'danger'); return; }
+  showToast('Vacaciones registradas en Novedades', 'ok');
+  LIQ.info = await liqCargarInfo(info.p.id); horPintarLiquidar(false);
+}
+document.getElementById('horSemana').addEventListener('change', e => {
+  if(HOR.sub !== 'liquidar') return;
+  const t = e.target, f = LIQ.f;
+  if(t.id === 'liqPersona'){ liqElegir(t.value); return; }
+  const mapa = { liqIngreso: 'ingreso', liqRetiro: 'retiro', liqPagado: 'pagadoHasta', liqMotivo: 'motivo', liqContrato: 'contrato', liqFinContrato: 'finContrato', liqVacTom: 'vacTomadas', liqPrimaDesde: 'primaDesde', liqCesDesde: 'cesDesde', liqInicio: 'inicio', liqDias: 'dias' };
+  if(t.id === 'liqInactivar'){ f.inactivar = t.checked; return; }
+  if(t.dataset.liqX !== undefined){ LIQ.extra[+t.dataset.liqX][t.dataset.k] = t.value; horPintarLiquidar(false); return; }
+  if(mapa[t.id]){ if(['liqInicio', 'liqRetiro', 'liqIngreso', 'liqPagado'].includes(t.id) && !t.value) return; f[mapa[t.id]] = t.value; horPintarLiquidar(false); }
+});
+document.getElementById('horSemana').addEventListener('click', async e => {
+  if(HOR.sub !== 'liquidar') return;
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.liqModo){ LIQ.modo = b.dataset.liqModo; horPintarLiquidar(false); return; }
+  if(b.dataset.liqXq !== undefined){ LIQ.extra.splice(+b.dataset.liqXq, 1); horPintarLiquidar(false); return; }
+  if(b.dataset.liq === 'mas'){ LIQ.extra.push({ tipo: 'ded', concepto: '', valor: '' }); horPintarLiquidar(false); return; }
+  if(b.dataset.liq === 'generar'){ b.disabled = true; await liqGenerar(); b.disabled = false; return; }
+  if(b.dataset.liq === 'novedad'){ b.disabled = true; await liqRegistrarNovedad(); b.disabled = false; return; }
+  if(b.dataset.liqVer){ const { data, error } = await supa.from('nomina_liquidaciones').select('datos').eq('id', b.dataset.liqVer).single();
+    if(error || !data){ showToast('No se pudo abrir', 'danger'); return; } liqAbrirDoc(data.datos); return; }
+  if(b.dataset.liqBorrar){ const h = LIQ.hist.find(x => x.id === b.dataset.liqBorrar);
+    if(!h || b.dataset.seguro !== '1'){ b.dataset.seguro = '1'; b.textContent = '¿Seguro?'; return; }
+    const { error } = await supa.from('nomina_liquidaciones').delete().eq('id', h.id);
+    if(error){ showToast('No se pudo borrar: ' + error.message, 'danger'); return; }
+    showToast('Documento borrado', 'ok'); await liqCargarPersonal(); horPintarLiquidar(false); }
 });
 
 /* ---------- COLILLA DE PAGO (sql/nomina_colilla.sql) ----------
