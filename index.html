@@ -6428,8 +6428,8 @@ function horRangoBloqueadoPersona(pid, desde, hasta){
   for(let f = desde; f <= hasta; f = prenSumarDias(f, 1)) if(HOR.quincenas.some(q => f >= q.desde && f <= q.hasta) && !HOR.habilitados[pid + '|' + f]) return true;
   return false;
 }
-const HOR_TIPOS = { incapacidad:'Incapacidad', vacaciones:'Vacaciones', permiso:'Permiso', calamidad:'Calamidad', compensatorio:'Compensatorio', vacante:'Vacante', retardo:'Retardo' };
-const HOR_TIPOS_CORTO = { incapacidad:'INCAP.', vacaciones:'VACAC.', permiso:'PERMISO', calamidad:'CALAM.', compensatorio:'COMPENS.', vacante:'VACANTE', retardo:'RETARDO' };
+const HOR_TIPOS = { incapacidad:'Incapacidad', vacaciones:'Vacaciones', permiso:'Permiso', calamidad:'Calamidad', compensatorio:'Compensatorio', maternidad:'Licencia de maternidad', paternidad:'Licencia de paternidad', luto:'Licencia de luto', suspension:'Suspensión', vacante:'Vacante', retardo:'Retardo' };
+const HOR_TIPOS_CORTO = { incapacidad:'INCAP.', vacaciones:'VACAC.', permiso:'PERMISO', calamidad:'CALAM.', compensatorio:'COMPENS.', maternidad:'MATERN.', paternidad:'PATERN.', luto:'LUTO', suspension:'SUSPEN.', vacante:'VACANTE', retardo:'RETARDO' };
 const HOR_AYUDA_NOV = {
   incapacidad: 'No viene por enfermedad. Pide el soporte.',
   vacaciones: 'No viene esos días.',
@@ -7943,7 +7943,7 @@ function prenAFoto(r){
       a: x.x.a ? { codigo: x.x.a.codigo || '', tramos: horTramosDe(x.x.a) } : null,
       reg: x.x.reg ? { estado: x.x.reg.estado, minutos_tarde: x.x.reg.minutos_tarde, nota: x.x.reg.nota || '' } : null,
       nov: x.x.nov ? { tipo: x.x.nov.tipo, remunerado: x.x.nov.remunerado, nota: x.x.nov.nota || '', origen: x.x.nov.origen || null, desde: x.x.nov.desde } : null } }));
-  const campos = ['reglas', 'dias', 'min', 'valor', 'incap', 'vac', 'permR', 'permN', 'calam', 'comp', 'vacante', 'falta', 'tarde', 'tardeMin', 'prog', 'descPag', 'sal'];
+  const campos = ['reglas', 'dias', 'min', 'valor', 'incap', 'vac', 'permR', 'permN', 'calam', 'comp', 'mat', 'pat', 'luto', 'susp', 'vacante', 'falta', 'tarde', 'tardeMin', 'prog', 'descPag', 'sal'];
   return { r: { ...Object.fromEntries(campos.map(k => [k, r[k]])), det,
       p: { id: p.id, nombre: p.nombre, documento: p.documento || '', cargo: p.cargo || '', salario_fijo: !!p.salario_fijo, estacion_id: p.estacion_id || null, activo: p.activo } },
     L: { ...L, ajDev: L.ajDev.map(a => ({ concepto: a.concepto, valor: Number(a.valor), salarial: !!a.salarial, tipo: a.tipo })), ajDed: L.ajDed.map(a => ({ concepto: a.concepto, valor: Number(a.valor), tipo: a.tipo })) } };
@@ -7964,7 +7964,7 @@ function prenCalcular(d, per){
   const personas = HOR.personal.filter(p => p.activo || Object.keys(d.regPor).some(k => k.startsWith(p.id + '|')) || Object.keys(d.asigPor).some(k => k.split('|')[1] === p.id));
   return personas.map(p => {
     const r = { p, reglas, dias: 0, min: { h: 0, ord: 0, rn: 0, hed: 0, hen: 0, dfd: 0, dfn: 0, hedf: 0, henf: 0 }, valor: 0, det: [],
-      incap: 0, vac: 0, permR: 0, permN: 0, calam: 0, comp: 0, vacante: 0, falta: 0, tarde: 0, tardeMin: 0, prog: 0, descPag: 0, sal: d.salarios[p.id] };
+      incap: 0, vac: 0, permR: 0, permN: 0, calam: 0, comp: 0, mat: 0, pat: 0, luto: 0, susp: 0, vacante: 0, falta: 0, tarde: 0, tardeMin: 0, prog: 0, descPag: 0, sal: d.salarios[p.id] };
     // Salario fijo (líderes de dirección y confianza): sin horas extra ni recargos; las horas se muestran igual.
     const vhMin = r.sal && !p.salario_fijo ? r.sal / horasMes / 60 : 0;
     for(const lunes of semanas){
@@ -7998,7 +7998,7 @@ function prenCalcular(d, per){
         // v2: el día pagado sin trabajar suma 7 h (42 ÷ 6) a la semana, en su lugar dentro de la semana
         // (descanso: solo el primero de la semana, el descanso obligatorio; festivos y novedades pagadas, todos).
         if(reglas !== 1 && ((x.tipo === 'desc' && !(descUsado++)) || (x.tipo === 'vacio' && d.festivos[iso])
-          || (x.tipo === 'nov' && x.nov.tipo !== 'vacante' && !(x.nov.tipo === 'permiso' && x.nov.remunerado === false)))) acum += diaPagado;
+          || (x.tipo === 'nov' && x.nov.tipo !== 'vacante' && x.nov.tipo !== 'suspension' && !(x.nov.tipo === 'permiso' && x.nov.remunerado === false)))) acum += diaPagado;
         if(diaFest && x.tipo === 'turno') acum += diaPagado;
         if(!enPeriodo) continue;
         // Antes del ingreso o después del retiro (horario_personal.fecha_ingreso / fecha_retiro): sin contrato, como "vacante".
@@ -8009,6 +8009,7 @@ function prenCalcular(d, per){
         if(x.tipo === 'nov'){
           const t = x.nov.tipo;
           if(t === 'incapacidad') r.incap++; else if(t === 'vacaciones') r.vac++; else if(t === 'vacante') r.vacante++; else if(t === 'calamidad') r.calam++; else if(t === 'compensatorio') r.comp++;
+          else if(t === 'maternidad') r.mat++; else if(t === 'paternidad') r.pat++; else if(t === 'luto') r.luto++; else if(t === 'suspension') r.susp++;
           else if(t === 'permiso'){ if(x.nov.remunerado === false) r.permN++; else r.permR++; }
         }
         if(x.tipo === 'falta') r.falta++;
@@ -8018,7 +8019,7 @@ function prenCalcular(d, per){
       }
     }
     return r;
-  }).filter(r => r.min.h || r.incap || r.vac || r.permR || r.permN || r.calam || r.comp || r.falta || r.p.activo);
+  }).filter(r => r.min.h || r.incap || r.vac || r.permR || r.permN || r.calam || r.comp || r.mat || r.pat || r.luto || r.susp || r.falta || r.p.activo);
 }
 
 /* ---------- PROPINAS POR HORAS (sql/propinas.sql) · solo Recursos humanos ----------
@@ -8697,7 +8698,9 @@ function prenLiquidar(r){
     else if(dia <= 180){ incEps++; vIncEps += tope(dia <= 90 ? pInc : 0.5); }
     else { incFondo++; vIncFondo += tope(0.5); }
   });
-  const noPag = r.falta + r.permN + r.vacante, inc = incEmp + incEps + incArl + incFondo;
+  // Licencias de maternidad y paternidad: día completo (salario ÷ 30), las paga la EPS. Luto: día pagado como un permiso remunerado.
+  const lic = (r.mat || 0) + (r.pat || 0), luto = r.luto || 0, vLic = vd * lic;
+  const noPag = r.falta + r.permN + r.vacante + (r.susp || 0), inc = incEmp + incEps + incArl + incFondo + lic;
   const quince = aus => aus >= diasPer ? 0 : Math.max(0, 15 - aus);
   const diasBas = quince(noPag + inc + r.vac);
   const prom = r.vac && r.reglas !== 1 ? prenPromedioVac(r) : { dia: vd, quincenas: 0 };
@@ -8705,20 +8708,24 @@ function prenLiquidar(r){
   // descanso, festivo sin turno, permiso remunerado, calamidad o compensatorio, al valor hora (salario ÷ 210), como el
   // sistema de nómina anterior. Salario fijo (dirección y confianza) y quincenas cerradas con reglas 1: 15 días fijos.
   const porHoras = r.reglas !== 1 && !r.p.salario_fijo, vh = sal / (prenPct('horas_mes', 210) || 210), hDia = horJornada() / 6;
-  const hTrab = (r.min.ord + r.min.rn + r.min.dfd + r.min.dfn) / 60, hPag = hDia * ((r.descPag || 0) + r.permR + r.calam + r.comp);
+  const hTrab = (r.min.ord + r.min.rn + r.min.dfd + r.min.dfn) / 60, hPag = hDia * ((r.descPag || 0) + r.permR + r.calam + r.comp + luto);
   const basico = porHoras ? vh * (hTrab + hPag) : vd * diasBas, vac = prom.dia * r.vac, vacProm = (prom.dia - vd) * r.vac, incap = vIncEmp + vIncEps + vIncArl + vIncFondo;
   const recargos = r.p.salario_fijo ? 0 : r.valor;
-  const diasAux = quince(noPag + inc + r.vac + r.permR + r.calam + (r.reglas === 1 ? 0 : r.comp));
+  // Piso del salario mínimo (decisión de Miguel, 17 dic 2026): con pago por horas el básico nunca baja de 15 días de mínimo,
+  // menos los días sin pago o pagados aparte (faltas, permisos sin pago, sin contrato, incapacidad, licencias, vacaciones).
+  // Solo a quien tiene salario de tiempo completo (salario >= mínimo), para no subir a quien trabaja medio tiempo.
+  const ajMin = porHoras && sal >= smmlv ? Math.max(0, smmlv / 30 * diasBas - basico) : 0;
+  const diasAux = quince(noPag + inc + r.vac + r.permR + r.calam + luto + (r.reglas === 1 ? 0 : r.comp));
   const auxilio = sal && sal <= 2 * smmlv ? aux / 30 * diasAux : 0;
   const aj = (PREN.datos.ajustes || []).filter(a => a.personal_id === r.p.id);
   const ajDev = aj.filter(a => a.tipo === 'devengado'), ajDed = aj.filter(a => a.tipo === 'deduccion');
   const devSal = ajDev.filter(a => a.salarial).reduce((s, a) => s + Number(a.valor), 0), devNo = ajDev.filter(a => !a.salarial).reduce((s, a) => s + Number(a.valor), 0);
-  const ibc = basico + vac + incap + recargos + devSal;
+  const ibc = basico + ajMin + vac + incap + vLic + recargos + devSal;
   const salud = ibc * pSal, pension = ibc * pPen, fsp = sal >= 4 * smmlv ? ibc * 0.01 : 0;
   const otrasDed = ajDed.reduce((s, a) => s + Number(a.valor), 0);
-  const devengado = basico + vac + incap + recargos + auxilio + devSal + devNo, deducido = salud + pension + fsp + otrasDed;
+  const devengado = basico + ajMin + vac + incap + vLic + recargos + auxilio + devSal + devNo, deducido = salud + pension + fsp + otrasDed;
   return { sal, vd, diasBas, porHoras, vh, hTrab, hPag, basico, vac, vacProm, vacDia: prom.dia, vacQuin: prom.quincenas, smmlv, aux, diasVac: r.vac, incap, incEmp, incEps, incArl, incFondo, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
-    devengado, deducido, neto: devengado - deducido, noPag };
+    devengado, deducido, neto: devengado - deducido, noPag, lic: vLic, diasMat: r.mat || 0, diasPat: r.pat || 0, diasLuto: luto, ajMin };
 }
 async function prenEmpresa(){
   if(PREN.empresa && PREN.empresa.area === HOR.areaId) return PREN.empresa;
@@ -8746,7 +8753,7 @@ function prenColillaHtml(r, L, emp, per){
     return fila(n, sub, hh(r.min[k]) + ' h × ' + $(hora * pc / 100), v); }).join('');
   const extras = ['hed', 'hen', 'hedf', 'henf'].reduce((t, k) => t + (r.min[k] || 0), 0);
   const nov = [r.incap && `${r.incap} d de incapacidad`, r.vac && `${r.vac} d de vacaciones`, r.permR && `${r.permR} d de permiso pagado`, r.permN && `${r.permN} d de permiso sin pago`,
-    r.calam && `${r.calam} d de calamidad`, r.comp && `${r.comp} d compensatorio`, r.falta && `${r.falta} falta${r.falta > 1 ? 's' : ''}`, r.vacante && `${r.vacante} d sin contrato`].filter(Boolean);
+    r.calam && `${r.calam} d de calamidad`, r.comp && `${r.comp} d compensatorio`, r.mat && `${r.mat} d de licencia de maternidad`, r.pat && `${r.pat} d de licencia de paternidad`, r.luto && `${r.luto} d de licencia de luto`, r.susp && `${r.susp} d de suspensión`, r.falta && `${r.falta} falta${r.falta > 1 ? 's' : ''}`, r.vacante && `${r.vacante} d sin contrato`].filter(Boolean);
   const dato = (n, v) => `<div><span>${n}</span><b>${v}</b></div>`;
   return `<section class="col">
     <header><div><b>${escapeHtml(emp.razon)}</b><small>NIT ${escapeHtml(emp.nit || '—')}${emp.dir ? ' · ' + escapeHtml(emp.dir) : ''}</small></div><div class="t"><b>Comprobante de pago</b><small>Quincena ${escapeHtml(prenTextoPeriodo(per))}</small></div></header>
@@ -8763,6 +8770,8 @@ function prenColillaHtml(r, L, emp, per){
       ${L.porHoras ? fila('Descansos y días pagados', '7 h por cada día', horNum(Math.round(L.hPag * 100) / 100) + ' h × ' + $(hora), vDesc) : ''}
       ${fila('Vacaciones', L.vacQuin ? 'promedio de lo que ganaste en ' + L.vacQuin + ' quincena' + (L.vacQuin > 1 ? 's' : '') : '', horNum(L.diasVac) + ' d × ' + $(L.vacQuin ? L.vacDia : L.vd), L.vac)}
       ${fila('Incapacidad', [L.incEmp && L.incEmp + ' d los paga la empresa', L.incEps && L.incEps + ' d la EPS', L.incArl && L.incArl + ' d la ARL', L.incFondo && L.incFondo + ' d el fondo de pensiones'].filter(Boolean).join(' · '), '', L.incap)}
+      ${fila('Licencia de ' + [L.diasMat && 'maternidad', L.diasPat && 'paternidad'].filter(Boolean).join(' y '), (L.diasMat + L.diasPat) + ' d · la paga la EPS', horNum(L.diasMat + L.diasPat) + ' d × ' + $(L.vd), L.lic)}
+      ${fila('Ajuste al salario mínimo', 'para completar el mínimo legal de la quincena', '', L.ajMin)}
       ${fila('Auxilio de transporte', 'por los días de la quincena', horNum(L.diasAux) + ' días', L.auxilio)}
       ${L.ajDev.map(a => fila(escapeHtml(a.concepto), a.salarial ? '' : 'no suma para salud y pensión', '', Number(a.valor))).join('')}
       <tr class="tot"><td>Total que ganaste</td><td class="d"></td><td class="v">${$(L.devengado)}</td></tr>
@@ -8824,7 +8833,7 @@ async function prenCargarAjustes(){
 // de la quincena cerrada se guarda también lo devengado en pesos (básico, vacaciones, incapacidades, recargos y
 // extras, y otros pagos salariales; sin auxilio de transporte). Así queda al día si un admin corrige algo.
 const PREN_HORAS_CAMPOS = ['rn', 'dfd', 'dfn', 'hed', 'hen', 'hedf', 'henf'];
-function prenDevengadoVac(L){ return L.basico + L.vac + L.incap + L.recargos + (L.ajDev || []).filter(a => a.salarial).reduce((t, a) => t + Number(a.valor), 0); }
+function prenDevengadoVac(L){ return L.basico + (L.ajMin || 0) + L.vac + L.incap + (L.lic || 0) + L.recargos + (L.ajDev || []).filter(a => a.salarial).reduce((t, a) => t + Number(a.valor), 0); }
 async function prenGuardarHoras(desde, hasta, res){
   const conPesos = horVeNomina();
   const filas = (res || []).map(r => { const f = { area_id: HOR.areaId, personal_id: r.p.id, desde, hasta, min: Object.fromEntries(PREN_HORAS_CAMPOS.map(k => [k, r.min[k] || 0])), updated_at: new Date().toISOString() };
@@ -8867,7 +8876,7 @@ function prenLiquidacionHtml(r){
   const L = prenLiquidar(r), $ = prenPesos;
   const li = (n, v, menos) => v ? `<li><span>${n}</span><b>${menos ? '− ' : ''}${$(v)}</b></li>` : '';
   return `<div class="pren-liq"><div class="pren-liq-col"><b class="pren-liq-tit">Liquidación de la quincena</b><ul>
-      ${li('Básico · ' + (L.porHoras ? horNum(Math.round((L.hTrab + L.hPag) * 100) / 100) + ' h' : horNum(L.diasBas) + ' días'), L.basico)}${li('Vacaciones', L.vac)}${li('Incapacidad', L.incap)}${li('Recargos y extras', L.recargos)}${li('Auxilio de transporte', L.auxilio)}
+      ${li('Básico · ' + (L.porHoras ? horNum(Math.round((L.hTrab + L.hPag) * 100) / 100) + ' h' : horNum(L.diasBas) + ' días'), L.basico)}${li('Vacaciones', L.vac)}${li('Incapacidad', L.incap)}${li('Licencia (EPS)', L.lic)}${li('Ajuste al salario mínimo', L.ajMin)}${li('Recargos y extras', L.recargos)}${li('Auxilio de transporte', L.auxilio)}
       ${L.ajDev.map(a => li(escapeHtml(a.concepto), Number(a.valor))).join('')}
       ${li('Salud', L.salud, 1)}${li('Pensión', L.pension, 1)}${li('Fondo de solidaridad', L.fsp, 1)}${L.ajDed.map(a => li(escapeHtml(a.concepto), Number(a.valor), 1)).join('')}
       <li class="neto"><span>Neto a pagar</span><b>${$(L.neto)}</b></li></ul>
@@ -8931,7 +8940,7 @@ function prenRender(){
   html += `<div class="hor-grid-wrap"><table class="pren-tabla"><thead><tr><th>Persona</th><th>Días</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}<th>Novedades</th>${PREN.pesos ? '<th>Valor<br>recargos</th>' : ''}</tr></thead><tbody>`;
   res.forEach(r => {
     const chips = [r.incap && `<span class="badge danger">${r.incap} d incap.</span>`, r.vac && `<span class="badge info">${r.vac} d vacac.</span>`,
-      r.permR && `<span class="badge warn">${r.permR} d permiso</span>`, r.permN && `<span class="badge warn">${r.permN} d permiso no rem.</span>`, r.calam && `<span class="badge warn">${r.calam} d calamidad</span>`, r.comp && `<span class="badge warn">${r.comp} d compensatorio</span>`,
+      r.permR && `<span class="badge warn">${r.permR} d permiso</span>`, r.permN && `<span class="badge warn">${r.permN} d permiso no rem.</span>`, r.calam && `<span class="badge warn">${r.calam} d calamidad</span>`, r.comp && `<span class="badge warn">${r.comp} d compensatorio</span>`, r.mat && `<span class="badge info">${r.mat} d maternidad</span>`, r.pat && `<span class="badge info">${r.pat} d paternidad</span>`, r.luto && `<span class="badge warn">${r.luto} d luto</span>`, r.susp && `<span class="badge danger">${r.susp} d suspensión</span>`,
       r.vacante && `<span class="badge info">${r.vacante} d vacante</span>`, r.falta && `<span class="badge danger">${r.falta} falta${r.falta > 1 ? 's' : ''}</span>`,
       r.tarde && `<span class="badge neutral">${r.tarde} tarde · ${r.tardeMin} min</span>`].filter(Boolean).join('');
     const abierta = PREN.abierta === r.p.id;
@@ -9098,7 +9107,7 @@ function prenConfirmarSinCerrar(grupos){
   });
 }
 const prenPendientes = res => res.filter(r => r.prog > 0).map(r => ({ nombre: r.p.nombre, dias: r.prog }));
-const PREN_CAB_TODOS = () => ['Punto', 'Área', 'Persona', 'Estación', 'Cargo', 'Salario fijo', 'Días trabajados', ...PREN_CATS.map(c => c[2]), 'Días incapacidad', 'Días vacaciones', 'Días permiso remunerado', 'Días permiso no remunerado', 'Días calamidad', 'Días compensatorio', 'Faltas', 'Llegadas tarde', 'Minutos tarde', 'Días sin cerrar', 'Quincena', 'Salario', 'Valor hora', 'Valor recargos y extras'];
+const PREN_CAB_TODOS = () => ['Punto', 'Área', 'Persona', 'Estación', 'Cargo', 'Salario fijo', 'Días trabajados', ...PREN_CATS.map(c => c[2]), 'Días incapacidad', 'Días vacaciones', 'Días permiso remunerado', 'Días permiso no remunerado', 'Días calamidad', 'Días compensatorio', 'Días licencia maternidad o paternidad', 'Días licencia de luto', 'Días suspensión', 'Faltas', 'Llegadas tarde', 'Minutos tarde', 'Días sin cerrar', 'Quincena', 'Salario', 'Valor hora', 'Valor recargos y extras'];
 // Arma la pre-nómina de todas las áreas con Horarios de todos los puntos (la usan Pre-nómina e Informes).
 async function prenFilasTodos(per){
   const guardado = { areaId: HOR.areaId, cfg: HOR.cfg, estaciones: HOR.estaciones, personal: HOR.personal, turnos: HOR.turnos };
@@ -9123,7 +9132,7 @@ async function prenFilasTodos(per){
         const n = m => Math.round(m / 60 * 100) / 100;
         const hm = prenPct('horas_mes', 210) || 210;
         res.forEach(r => filas.push([loc.name, a.name, r.p.nombre, (HOR.estaciones.find(e => e.id === r.p.estacion_id) || {}).nombre || '', r.p.cargo || '', r.p.salario_fijo ? 'Sí' : 'No', r.dias,
-          ...PREN_CATS.map(c => n(r.min[c[0]])), r.incap, r.vac, r.permR, r.permN, r.calam, r.comp, r.falta, r.tarde, r.tardeMin, r.prog,
+          ...PREN_CATS.map(c => n(r.min[c[0]])), r.incap, r.vac, r.permR, r.permN, r.calam, r.comp, (r.mat || 0) + (r.pat || 0), r.luto || 0, r.susp || 0, r.falta, r.tarde, r.tardeMin, r.prog,
           datos.cerrada ? 'Cerrada' : 'Sin cerrar', r.sal || '', r.sal ? Math.round(r.sal / hm) : '', r.sal && !r.p.salario_fijo ? Math.round(r.valor) : '']));
       }
     }
@@ -9155,9 +9164,9 @@ async function prenCsv(detalle){
   const est = id => { const e = HOR.estaciones.find(x => x.id === id); return e ? e.nombre : ''; };
   let filas;
   if(!detalle){
-    filas = [['Persona', 'Estación', 'Cargo', 'Salario fijo', 'Días trabajados', ...PREN_CATS.map(c => c[2]), 'Días incapacidad', 'Días vacaciones', 'Días permiso remunerado', 'Días permiso no remunerado', 'Días calamidad', 'Días compensatorio', 'Faltas', 'Llegadas tarde', 'Minutos tarde', 'Días sin cerrar']
+    filas = [['Persona', 'Estación', 'Cargo', 'Salario fijo', 'Días trabajados', ...PREN_CATS.map(c => c[2]), 'Días incapacidad', 'Días vacaciones', 'Días permiso remunerado', 'Días permiso no remunerado', 'Días calamidad', 'Días compensatorio', 'Días licencia maternidad o paternidad', 'Días licencia de luto', 'Días suspensión', 'Faltas', 'Llegadas tarde', 'Minutos tarde', 'Días sin cerrar']
       .concat(PREN.pesos ? ['Salario', 'Valor hora', 'Valor recargos y extras'] : [])];
-    res.forEach(r => filas.push([r.p.nombre, est(r.p.estacion_id), r.p.cargo || '', r.p.salario_fijo ? 'Sí' : 'No', r.dias, ...PREN_CATS.map(c => n(r.min[c[0]])), r.incap, r.vac, r.permR, r.permN, r.calam, r.comp, r.falta, r.tarde, r.tardeMin, r.prog]
+    res.forEach(r => filas.push([r.p.nombre, est(r.p.estacion_id), r.p.cargo || '', r.p.salario_fijo ? 'Sí' : 'No', r.dias, ...PREN_CATS.map(c => n(r.min[c[0]])), r.incap, r.vac, r.permR, r.permN, r.calam, r.comp, (r.mat || 0) + (r.pat || 0), r.luto || 0, r.susp || 0, r.falta, r.tarde, r.tardeMin, r.prog]
       .concat(PREN.pesos ? [r.sal || '', r.sal ? Math.round(r.sal / (prenPct('horas_mes', 210) || 210)) : '', r.sal ? Math.round(r.valor) : ''] : [])));
   } else {
     filas = [['Persona', 'Fecha', 'Día', 'Festivo', 'Tipo', 'Turno', 'Entra - sale', 'Horas', 'Nocturnas', 'Extra', 'Estado', 'Nota']];
@@ -9326,7 +9335,7 @@ async function horPintarQuincena(){
   // Resumen de horas (sin pesos)
   html += `<div class="hor-grid-wrap"><table class="pren-tabla" style="min-width:760px"><thead><tr><th>Persona</th><th>Días</th><th>Horas</th><th>Extra</th><th>Nocturnas</th><th>Dom/fest</th><th>Novedades</th></tr></thead><tbody>
     ${res.map(r => { const m = r.min, ext = m.hed + m.hen + m.hedf + m.henf, noc = m.rn + m.dfn + m.hen + m.henf, df = m.dfd + m.dfn + m.hedf + m.henf;
-      const chips = [r.incap && `<span class="badge danger">${r.incap} d incap.</span>`, r.vac && `<span class="badge info">${r.vac} d vacac.</span>`, (r.permR + r.permN) && `<span class="badge warn">${r.permR + r.permN} d permiso</span>`, r.calam && `<span class="badge warn">${r.calam} d calamidad</span>`, r.comp && `<span class="badge warn">${r.comp} d compensatorio</span>`, r.falta && `<span class="badge danger">${r.falta} falta${r.falta > 1 ? 's' : ''}</span>`, r.tarde && `<span class="badge neutral">${r.tarde} tarde</span>`].filter(Boolean).join('');
+      const chips = [r.incap && `<span class="badge danger">${r.incap} d incap.</span>`, r.vac && `<span class="badge info">${r.vac} d vacac.</span>`, (r.permR + r.permN) && `<span class="badge warn">${r.permR + r.permN} d permiso</span>`, r.calam && `<span class="badge warn">${r.calam} d calamidad</span>`, r.comp && `<span class="badge warn">${r.comp} d compensatorio</span>`, (r.mat + r.pat) && `<span class="badge info">${r.mat + r.pat} d licencia</span>`, r.luto && `<span class="badge warn">${r.luto} d luto</span>`, r.susp && `<span class="badge danger">${r.susp} d suspensión</span>`, r.falta && `<span class="badge danger">${r.falta} falta${r.falta > 1 ? 's' : ''}</span>`, r.tarde && `<span class="badge neutral">${r.tarde} tarde</span>`].filter(Boolean).join('');
       return `<tr><td>${escapeHtml(r.p.nombre)}</td><td>${r.dias}</td><td>${h2(m.h)}</td><td>${ext ? h2(ext) : '<span class="pren-cero">·</span>'}</td><td>${noc ? h2(noc) : '<span class="pren-cero">·</span>'}</td><td>${df ? h2(df) : '<span class="pren-cero">·</span>'}</td><td><div class="pren-chips">${chips || '<span class="pren-cero">·</span>'}</div></td></tr>`; }).join('')}
   </tbody></table></div>`;
   if(!q && HOR.editor) html += `<div class="hor-publicar" style="margin-top:12px">
