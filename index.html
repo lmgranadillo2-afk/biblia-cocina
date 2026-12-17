@@ -7829,7 +7829,8 @@ function prenTextoPeriodo(p){
   return `${p.desde.getDate()} – ${p.hasta.getDate()} ${m(p.hasta)} ${p.hasta.getFullYear()}`;
 }
 function prenSumarDias(iso, n){ const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return horIso(d); }
-function prenPct(campo, def){ const v = HOR.cfg && HOR.cfg[campo]; return v === null || v === undefined || v === '' ? def : Number(v); }
+function prenPct(campo, def){ const f = PREN.datos && PREN.datos.aprobada && PREN.datos.areaFoto === HOR.areaId ? (PREN.datos.aprobada.resumen || {}).cfg : null;
+  const v = f && f[campo] !== undefined ? f[campo] : HOR.cfg && HOR.cfg[campo]; return v === null || v === undefined || v === '' ? def : Number(v); }
 
 async function horPintarPrenomina(){
   const box = document.getElementById('horSemana');
@@ -7842,7 +7843,7 @@ async function horPintarPrenomina(){
   const datos = await prenCargar(per);
   if(carga !== PREN.carga) return;
   if(datos.error){ box.innerHTML = prenControlesHtml(periodos, per) + `<div class="empty-note">${escapeHtml(datos.error)}</div>`; return; }
-  PREN.datos = { ...datos, per, res: prenCalcular(datos, per) };
+  PREN.datos = { ...datos, per, res: prenRes(datos, per), areaFoto: HOR.areaId };
   await prenCargarAjustes();
   if(carga !== PREN.carga) return;
   prenRender();
@@ -7869,12 +7870,12 @@ async function prenCargar(per){
     supa.from('horario_registro_dia').select('*').eq('area_id', a).gte('fecha', lunes1).lte('fecha', domingoN),
     supa.from('horario_dias_cerrados').select('*').eq('area_id', a).gte('fecha', lunes1).lte('fecha', domingoN),
     supa.from('horario_festivos').select('*').gte('fecha', lunes1).lte('fecha', prenSumarDias(domingoN, 1)),
-    supa.from('horario_salarios').select('*').eq('area_id', a),
+    supa.from('nomina_salarios').select('*').eq('area_id', a).order('vigente_desde'),
   ]);
   const cerrada = await supa.from('horario_quincenas_cerradas').select('*').eq('area_id', a).eq('desde', desde).maybeSingle();
   const cambios = await supa.from('horario_cambios_cierre').select('*').eq('area_id', a).gte('fecha', desde).lte('fecha', hasta).order('at', { ascending: false });
   const err = [sem, nov, reg, cer, fes, sal].find(r => r.error);
-  if(err) return { error: /horario_(festivos|salarios)|recargo|remunerado/.test(err.error.message) ? 'La pre-nómina todavía no está lista en la base de datos (falta correr sql/horarios_5_prenomina.sql).' : 'No se pudo cargar: ' + err.error.message };
+  if(err) return { error: /nomina_salarios/.test(err.error.message) ? 'Falta correr sql/nomina_aprobacion_y_salarios.sql en Supabase.' : /horario_(festivos|salarios)|recargo|remunerado/.test(err.error.message) ? 'La pre-nómina todavía no está lista en la base de datos (falta correr sql/horarios_5_prenomina.sql).' : 'No se pudo cargar: ' + err.error.message };
   const semanas = sem.data || [];
   let asig = [];
   if(semanas.length){
@@ -7887,8 +7888,17 @@ async function prenCargar(per){
   const regPor = {}; (reg.data || []).forEach(x => { regPor[x.personal_id + '|' + x.fecha] = x; });
   const cerrados = {}; (cer.data || []).forEach(x => { cerrados[x.fecha] = x; });
   const festivos = {}; (fes.data || []).forEach(x => { festivos[x.fecha] = x.nombre; });
-  const salarios = {}; (sal.data || []).forEach(x => { salarios[x.personal_id] = Number(x.salario); });
-  return { lunes1, lunesN, semPorLunes, asigPor, regPor, cerrados, festivos, salarios, nov: nov.data || [], desde, hasta, cerrada: cerrada.error ? null : cerrada.data,
+  // Salario de cada persona: el vigente el primer día de la quincena (nomina_salarios, con fecha).
+  const salHist = sal.data || [], salarios = {};
+  salHist.forEach(x => { if(x.vigente_desde <= desde) salarios[x.personal_id] = Number(x.salario); });
+  // Nómina aprobada: todo sale de la foto guardada (solo la ven admin, RRHH y super admin).
+  let aprobada = null, fotoRes = null;
+  const ap = await supa.from('nomina_aprobaciones').select('*').eq('area_id', a).eq('desde', desde).eq('estado', 'aprobada').maybeSingle();
+  if(!ap.error && ap.data){
+    const col = await supa.from('nomina_colillas').select('personal_id, datos').eq('aprobacion_id', ap.data.id);
+    if(!col.error){ aprobada = ap.data; fotoRes = (col.data || []).map(c => prenDeFoto(c.datos)).sort((x, y) => HOR.personal.findIndex(p => p.id === x.p.id) - HOR.personal.findIndex(p => p.id === y.p.id)); }
+  }
+  return { lunes1, lunesN, semPorLunes, asigPor, regPor, cerrados, festivos, salarios, salHist, aprobada, fotoRes, nov: nov.data || [], desde, hasta, cerrada: cerrada.error ? null : cerrada.data,
     cambios: cambios.error || !cerrada.data ? [] : (cambios.data || []).filter(c => c.at > cerrada.data.cerrado_at) };
 }
 
@@ -7922,6 +7932,26 @@ function prenDia(d, p, iso, lunes, dia){
 //   (descanso, festivo, incapacidad, vacaciones, permiso remunerado…), como el sistema de marcación anterior · incapacidad general 100 % días 1-2, 66,67 % hasta 90, 50 % hasta 180 (EPS)
 //   y 50 % del 181 al 540 (fondo de pensiones) · el compensatorio no da auxilio de transporte.
 function prenReglas(d){ return d && d.cerrada ? (Number(d.cerrada.reglas) || 1) : 2; }
+// Nómina aprobada (sql/nomina_aprobacion_y_salarios.sql): al aprobar se guarda la foto de cada persona (horas, días,
+// detalle por día y la liquidación). Desde ahí la pre-nómina, la colilla y los Excel salen de la foto y no cambian.
+function prenRes(d, per){ return d.fotoRes || prenCalcular(d, per); }
+const PREN_CFG_FOTO = ['horas_mes', 'jornada_max', 'nocturno_desde', 'nocturno_hasta', 'recargo_nocturno', 'recargo_festivo', 'recargo_dominical', 'extra_diurna', 'extra_nocturna', 'salud_pct', 'pension_pct', 'incapacidad_pct'];
+function prenAFoto(r){
+  const L = prenLiquidar(r), { p } = r;
+  const det = r.det.map(x => ({ iso: x.iso, dia: x.dia, tipo: x.tipo, fest: x.fest, min: x.min, extra: x.extra, noct: x.noct,
+    x: { tipo: x.x.tipo, prog: !!x.x.prog, sinHorario: !!x.x.sinHorario,
+      a: x.x.a ? { codigo: x.x.a.codigo || '', tramos: horTramosDe(x.x.a) } : null,
+      reg: x.x.reg ? { estado: x.x.reg.estado, minutos_tarde: x.x.reg.minutos_tarde, nota: x.x.reg.nota || '' } : null,
+      nov: x.x.nov ? { tipo: x.x.nov.tipo, remunerado: x.x.nov.remunerado, nota: x.x.nov.nota || '', origen: x.x.nov.origen || null, desde: x.x.nov.desde } : null } }));
+  const campos = ['reglas', 'dias', 'min', 'valor', 'incap', 'vac', 'permR', 'permN', 'calam', 'comp', 'vacante', 'falta', 'tarde', 'tardeMin', 'prog', 'descPag', 'sal'];
+  return { r: { ...Object.fromEntries(campos.map(k => [k, r[k]])), det,
+      p: { id: p.id, nombre: p.nombre, documento: p.documento || '', cargo: p.cargo || '', salario_fijo: !!p.salario_fijo, estacion_id: p.estacion_id || null, activo: p.activo } },
+    L: { ...L, ajDev: L.ajDev.map(a => ({ concepto: a.concepto, valor: Number(a.valor), salarial: !!a.salarial, tipo: a.tipo })), ajDed: L.ajDed.map(a => ({ concepto: a.concepto, valor: Number(a.valor), tipo: a.tipo })) } };
+}
+function prenDeFoto(f){
+  const vivo = HOR.personal.find(p => p.id === f.r.p.id);
+  return { ...f.r, p: vivo ? { ...vivo, ...f.r.p } : f.r.p, L: f.L };
+}
 function prenCalcular(d, per){
   const reglas = prenReglas(d);
   const jornada = horJornada() * 60, diaPagado = jornada / 6;
@@ -8025,7 +8055,7 @@ async function propCargarHoras(p){
       const per = { desde: new Date(p.desde + 'T12:00:00'), hasta: new Date(p.hasta + 'T12:00:00') };
       const datos = await prenCargar(per);
       if(datos.error) throw new Error(a.name + ': ' + datos.error);
-      prenCalcular(datos, per).forEach(r => {
+      prenRes(datos, per).forEach(r => {
         const dias = {}, tipo = {};
         r.det.forEach(x => {
           if(x.fest) PROP.fest[x.iso] = x.fest;
@@ -8376,7 +8406,7 @@ async function liqCargarInfo(id){
   const p = LIQ.personal.find(x => x.id === id); if(!p) return null;
   const hoy = horHoy(), hace = prenSumarDias(hoy, -365);
   const [sal, hist, nov, fes, val] = await Promise.all([
-    supa.from('horario_salarios').select('salario').eq('personal_id', id).maybeSingle(),
+    supa.from('nomina_salarios').select('salario, vigente_desde').eq('personal_id', id).lte('vigente_desde', hoy).order('vigente_desde', { ascending: false }).limit(1),
     supa.from('nomina_horas_quincena').select('desde, devengado').eq('personal_id', id).gte('desde', hace).order('desde'),
     supa.from('horario_novedades').select('desde, hasta, tipo').eq('personal_id', id).eq('tipo', 'vacaciones').order('desde'),
     supa.from('horario_festivos').select('fecha, nombre'),
@@ -8384,7 +8414,7 @@ async function liqCargarInfo(id){
   ]);
   const fest = {}; (fes.data || []).forEach(x => { fest[x.fecha] = x.nombre; });
   const v = (val.data || []).filter(x => x.vigente_desde <= hoy).pop();
-  const salario = sal.data ? Number(sal.data.salario) : 0;
+  const salario = sal.data && sal.data[0] ? Number(sal.data[0].salario) : 0; // el vigente hoy (nomina_salarios)
   const q = (hist.data || []).filter(x => x.devengado !== null && x.devengado !== undefined);
   const promMes = q.length ? q.reduce((t, x) => t + Number(x.devengado), 0) / q.length * 2 : 0;
   return { p, salario, promMes, quincenas: q.length, vacNov: nov.data || [], fest,
@@ -8646,6 +8676,7 @@ document.getElementById('horSemana').addEventListener('click', async e => {
    Se liquida sobre la pre-nómina: 15 días por quincena (mes comercial de 30). Básico por días pagados, recargos y extras
    de la pre-nómina, incapacidades, vacaciones, auxilio de transporte, otros pagos; menos salud, pensión, solidaridad y descuentos. */
 function prenLiquidar(r){
+  if(r.L) return r.L; // nómina aprobada: la liquidación guardada, sin recalcular
   const sal = Number(r.sal) || 0, vd = sal / 30;
   const val = prenValores(PREN.datos && PREN.datos.desde || horHoy(), PREN.datos && PREN.datos.cerrada), smmlv = val.smmlv, aux = val.aux;
   const pInc = prenPct('incapacidad_pct', 66.67) / 100, pSal = prenPct('salud_pct', 4) / 100, pPen = prenPct('pension_pct', 4) / 100;
@@ -8843,12 +8874,12 @@ function prenLiquidacionHtml(r){
       <button type="button" class="btn btn-ghost btn-small" data-pren-colilla="${r.p.id}">Ver colilla</button></div>
     <div class="pren-liq-col"><b class="pren-liq-tit">Otros pagos y descuentos</b>
       ${PREN.datos.ajustesError ? '<p class="field-help">Falta correr sql/nomina_colilla.sql.</p>' : `
-      <ul>${[...L.ajDev, ...L.ajDed].map(a => `<li><span>${escapeHtml(a.concepto)} <small>${a.tipo === 'devengado' ? (a.salarial ? 'pago salarial' : 'pago no salarial') : 'descuento'}</small></span><b>${$(Number(a.valor))}</b> <button type="button" class="btn btn-ghost btn-small" data-pren-aj-borrar="${a.id}" aria-label="Quitar ${escapeHtml(a.concepto)}">Quitar</button></li>`).join('') || '<li class="field-help">Ninguno.</li>'}</ul>
-      <form class="pren-aj" data-pren-aj="${r.p.id}">
+      <ul>${[...L.ajDev, ...L.ajDed].map(a => `<li><span>${escapeHtml(a.concepto)} <small>${a.tipo === 'devengado' ? (a.salarial ? 'pago salarial' : 'pago no salarial') : 'descuento'}</small></span><b>${$(Number(a.valor))}</b>${PREN.datos.aprobada ? '' : ` <button type="button" class="btn btn-ghost btn-small" data-pren-aj-borrar="${a.id}" aria-label="Quitar ${escapeHtml(a.concepto)}">Quitar</button>`}</li>`).join('') || '<li class="field-help">Ninguno.</li>'}</ul>
+      ${PREN.datos.aprobada ? '<p class="field-help">Nómina aprobada: para cambiar pagos o descuentos, Recursos humanos debe anular la aprobación.</p>' : `<form class="pren-aj" data-pren-aj="${r.p.id}">
         <select name="tipo" aria-label="Tipo"><option value="deduccion">Descuento</option><option value="devengado">Pago salarial</option><option value="devengado-no">Pago no salarial</option></select>
         <input name="concepto" maxlength="120" placeholder="Concepto (anticipo, préstamo, bono…)" aria-label="Concepto" required>
         <input name="valor" type="number" min="1" step="1" inputmode="numeric" placeholder="$" aria-label="Valor" required>
-        <button class="btn btn-secondary btn-small">Agregar</button></form>`}</div></div>`;
+        <button class="btn btn-secondary btn-small">Agregar</button></form>`}`}</div></div>`;
 }
 
 function prenRender(){
@@ -8861,6 +8892,11 @@ function prenRender(){
   // Avisos
   const avisos = [];
   const q = PREN.datos.cerrada;
+  const ap = PREN.datos.aprobada, puedeAprobar = esRrhh() || !!(profile && profile.is_super_admin);
+  const fechaCorta = t => new Date(t).toLocaleString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  if(ap) avisos.push(['ok', `<b>Nómina aprobada</b> por ${escapeHtml(ap.aprobada_por || '?')} · ${escapeHtml(fechaCorta(ap.aprobada_at))}. Todo sale de la foto guardada: no cambia aunque cambien salarios, recargos u horarios.${puedeAprobar ? ' <button type="button" class="btn btn-ghost btn-small" data-pren-anular>Anular aprobación</button>' : ''}`]);
+  else if(q && puedeAprobar) avisos.push(['info', `<b>Lista para aprobar.</b> Revisa salarios, otros pagos y descuentos y las colillas. Al aprobar se guarda la foto de la nómina y ya no cambia. <button type="button" class="btn btn-accent btn-small" data-pren-aprobar>Aprobar nómina</button>`]);
+  else if(q && PREN.pesos) avisos.push(['info', 'Falta que Recursos humanos apruebe la nómina: hasta entonces los valores se recalculan.']);
   if(q) avisos.push(['ok', `<b>Quincena verificada y cerrada</b> por ${escapeHtml(q.cerrado_por || 'el líder')} · ${escapeHtml(new Date(q.cerrado_at).toLocaleString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))} · Si se habilita y corrige algún día, se avisa aquí.`]);
   if(q && PREN.datos.cambios.length) avisos.push(['warn', `<b>Hubo ${PREN.datos.cambios.length} cambio${PREN.datos.cambios.length > 1 ? 's' : ''} después del cierre</b>: ${prenCambiosTexto(PREN.datos.cambios)}. Si ya le mandaste el archivo al contador, descárgalo otra vez.`]);
   else if(!q && horIso(per.hasta) <= horHoy()) avisos.push(['warn', '<b>El líder todavía no ha cerrado esta quincena</b>: los datos todavía pueden cambiar. Espera a que la cierre en Horarios → Quincena antes de mandar el archivo.']);
@@ -8906,6 +8942,51 @@ function prenRender(){
   html += prenSalariosHtml(res) + prenParametrosHtml();
   box.innerHTML = html;
 }
+// Aprobar la nómina de la quincena (solo RRHH y super admin, con la quincena cerrada por el líder): guarda la foto.
+async function prenAprobar(btn){
+  const d = PREN.datos;
+  if(!d.cerrada){ showToast('El líder todavía no ha cerrado esta quincena', 'warn'); return; }
+  if(d.ajustesError){ showToast('Falta correr sql/nomina_colilla.sql', 'danger'); return; }
+  const con = d.res.filter(r => r.sal), sin = d.res.filter(r => !r.sal && (r.min.h || r.p.activo));
+  if(!con.length){ showToast('Nadie tiene salario cargado en esta quincena', 'warn'); return; }
+  const total = con.reduce((t, r) => t + prenLiquidar(r).neto, 0);
+  const aviso = `Aprobar la nómina de ${currentArea ? currentArea.name : 'el área'} · ${prenTextoPeriodo(d.per)}\n\n${con.length} personas · neto total ${prenPesos(total)}`
+    + (sin.length ? `\n\nSIN SALARIO (no entran en la nómina aprobada): ${sin.map(r => r.p.nombre).join(', ')}` : '')
+    + (d.cambios && d.cambios.length ? `\n\nHubo ${d.cambios.length} cambios después del cierre.` : '')
+    + '\n\nDesde ahora la pre-nómina, las colillas y el Excel salen de esta foto y no cambian. ¿Aprobar?';
+  if(!confirm(aviso)) return;
+  btn.disabled = true;
+  const cfg = Object.fromEntries(PREN_CFG_FOTO.map(k => [k, HOR.cfg ? HOR.cfg[k] : null]).filter(([, v]) => v !== null && v !== undefined));
+  const colillas = con.map(r => { const f = prenAFoto(r); return { personal_id: r.p.id, datos: f, neto: Math.round(f.L.neto), devengado_vac: Math.round(prenDevengadoVac(f.L)) }; });
+  const resumen = { personas: con.length, neto: Math.round(total), sin_salario: sin.map(r => r.p.nombre), cfg, valores: prenValores(d.desde, d.cerrada), reglas: prenReglas(d) };
+  const { error } = await supa.rpc('nomina_aprobar', { p_area: HOR.areaId, p_desde: d.desde, p_hasta: d.hasta, p_resumen: resumen, p_colillas: colillas });
+  if(error){ btn.disabled = false; showToast('No se pudo aprobar: ' + (/nomina_aprobar/.test(error.message) ? 'falta correr sql/nomina_aprobacion_y_salarios.sql' : error.message), 'danger'); return; }
+  showToast('Nómina aprobada: quedó guardada y ya no cambia', 'ok');
+  horPintarPrenomina();
+}
+async function prenAnular(){
+  const motivo = (prompt('¿Por qué anulas la aprobación? (queda en el historial; después hay que volver a aprobar)') || '').trim();
+  if(!motivo) return;
+  const { error } = await supa.rpc('nomina_anular', { p_area: HOR.areaId, p_desde: PREN.datos.desde, p_motivo: motivo });
+  if(error){ showToast('No se pudo anular: ' + error.message, 'danger'); return; }
+  showToast('Aprobación anulada: los valores se vuelven a calcular', 'ok');
+  horPintarPrenomina();
+}
+// Sube al nuevo salario mínimo, desde su fecha, a quienes hoy ganan exactamente el mínimo anterior (todas las áreas).
+async function prenSubirMinimo(btn){
+  const desde = btn.dataset.prenMinimo;
+  const prev = await supa.rpc('nomina_subir_minimo', { p_desde: desde, p_aplicar: false });
+  if(prev.error){ showToast('No se pudo revisar: ' + (/nomina_subir_minimo/.test(prev.error.message) ? 'falta correr sql/nomina_aprobacion_y_salarios.sql' : prev.error.message), 'danger'); return; }
+  const lista = prev.data || [];
+  if(!lista.length){ showToast('Nadie gana exactamente el mínimo anterior (o ya tienen salario desde esa fecha)', 'info'); return; }
+  const txt = lista.map(x => `${x.punto} · ${x.area} · ${x.nombre}`).join('\n');
+  if(!confirm(`Subir a ${prenPesos(lista[0].salario_nuevo)} desde el ${desde} a estas ${lista.length} personas (hoy ganan ${prenPesos(lista[0].salario_actual)}):\n\n${txt}\n\n¿Continuar?`)) return;
+  btn.disabled = true;
+  const r = await supa.rpc('nomina_subir_minimo', { p_desde: desde, p_aplicar: true });
+  if(r.error){ btn.disabled = false; showToast('No se pudo: ' + r.error.message, 'danger'); return; }
+  showToast(`${(r.data || []).length} salarios subidos al nuevo mínimo desde el ${desde}`, 'ok');
+  horPintarPrenomina();
+}
 function prenCambiosTexto(lista){
   const f = iso => { const d = new Date(iso + 'T12:00:00'); return HOR_DC[(d.getDay() + 6) % 7].toLowerCase() + ' ' + d.getDate(); };
   return lista.slice(0, 6).map(c => `${escapeHtml(c.que)} (${f(c.fecha)}, ${escapeHtml(c.por || '?')})`).join('; ') + (lista.length > 6 ? ` y ${lista.length - 6} más` : '');
@@ -8922,10 +9003,29 @@ function prenDiaHtml(x){
   const nota = [x.x.reg && x.x.reg.estado === 'tarde' ? `llegó ${x.x.reg.minutos_tarde || '?'} min tarde` : '', x.x.sinHorario ? 'vino sin turno: se cuenta de día' : '', x.x.prog && x.iso <= horHoy() ? 'sin cerrar: programado' : x.x.prog ? 'programado' : ''].filter(Boolean).join(' · ');
   return `<div class="pren-dia${x.fest ? ' fest' : ''}${x.x.prog ? ' prog' : ''}"><b>${tit}</b><span class="pren-cod">${escapeHtml(cod)}</span> · ${horNum(Math.round(x.min / 60 * 100) / 100)} h${x.noct ? ` · ${horNum(Math.round(x.noct / 60 * 100) / 100)} noct.` : ''}${x.extra ? ` · <span style="color:var(--warn)">${horNum(Math.round(x.extra / 60 * 100) / 100)} extra</span>` : ''}${nota ? `<br><i>${nota}</i>` : ''}</div>`;
 }
+// Fechas de arranque posibles para un salario nuevo: el 1 o el 16, desde dos quincenas atrás hasta cuatro adelante.
+function prenFechasSalario(){
+  const out = [], base = PREN.datos.desde;
+  let y = +base.slice(0, 4), m = +base.slice(5, 7), q = +base.slice(8) === 1 ? 1 : 2;
+  for(let i = 0; i < 2; i++){ if(q === 2) q = 1; else { q = 2; m--; if(m < 1){ m = 12; y--; } } }
+  for(let i = 0; i < 7; i++){ out.push(`${y}-${String(m).padStart(2, '0')}-${q === 1 ? '01' : '16'}`); if(q === 1) q = 2; else { q = 1; m++; if(m > 12){ m = 1; y++; } } }
+  return out;
+}
+// Salario de una persona vigente en una fecha, y si arranca justo ese día.
+function prenSalarioEn(pid, fecha){
+  const filas = (PREN.datos.salHist || []).filter(x => x.personal_id === pid && x.vigente_desde <= fecha);
+  return filas[filas.length - 1] || null;
+}
 function prenSalariosHtml(res){
+  const desde = PREN.salDesde && prenFechasSalario().includes(PREN.salDesde) ? PREN.salDesde : PREN.datos.desde;
+  const fTxt = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
   return `<details class="pren-sec"${PREN.pesos ? ' open' : ''}><summary>Salarios <span class="badge neutral">Solo admin</span></summary><div class="pren-cuerpo">
-    <p class="field-help">Salario mensual básico de cada persona. Solo lo ven los admin; los líderes de horarios no. Se usa para el valor de los recargos y las horas extra.</p>
-    <div class="pren-salarios">${HOR.personal.filter(p => p.activo || PREN.datos.salarios[p.id]).map(p => `<label class="pren-sal"><span>${escapeHtml(p.nombre)}</span><input type="number" min="0" step="1000" inputmode="numeric" data-pren-sal="${p.id}" value="${PREN.datos.salarios[p.id] || ''}" placeholder="Sin cargar" aria-label="Salario de ${escapeHtml(p.nombre)}"><input type="text" inputmode="numeric" maxlength="15" data-pren-doc="${p.id}" value="${escapeHtml(p.documento || '')}" placeholder="Cédula" aria-label="Cédula de ${escapeHtml(p.nombre)}"></label>`).join('')}</div>
+    <p class="field-help">Salario mensual básico de cada persona, con la fecha desde la que rige (solo el 1 o el 16). Cada quincena usa el vigente en su primer día; queda el historial. Solo lo ven los admin y Recursos humanos.</p>
+    <label class="pren-param" style="max-width:260px"><span>Cambios de salario vigentes desde</span><select id="prenSalDesde">${prenFechasSalario().map(f => `<option value="${f}"${f === desde ? ' selected' : ''}>${fTxt(f)}</option>`).join('')}</select></label>
+    <div class="pren-salarios">${HOR.personal.filter(p => p.activo || (PREN.datos.salHist || []).some(x => x.personal_id === p.id)).map(p => {
+      const v = prenSalarioEn(p.id, desde), hist = (PREN.datos.salHist || []).filter(x => x.personal_id === p.id);
+      const titulo = hist.map(x => prenPesos(x.salario) + ' desde ' + fTxt(x.vigente_desde)).join(' · ');
+      return `<label class="pren-sal"><span>${escapeHtml(p.nombre)}<small class="field-help" style="display:block" title="${escapeHtml(titulo)}">${v ? 'desde ' + fTxt(v.vigente_desde) + (hist.length > 1 ? ' · ' + hist.length + ' cambios' : '') : 'sin salario'}</small></span><input type="number" min="0" step="1000" inputmode="numeric" data-pren-sal="${p.id}" value="${v ? v.salario : ''}" placeholder="Sin cargar" aria-label="Salario de ${escapeHtml(p.nombre)} desde ${fTxt(desde)}"><input type="text" inputmode="numeric" maxlength="15" data-pren-doc="${p.id}" value="${escapeHtml(p.documento || '')}" placeholder="Cédula" aria-label="Cédula de ${escapeHtml(p.nombre)}"></label>`; }).join('')}</div>
   </div></details>`;
 }
 function prenValoresHtml(){
@@ -8937,6 +9037,7 @@ function prenValoresHtml(){
       ${filas.slice().reverse().map(v => `<tr><td>${escapeHtml(v.vigente_desde)}${v.vigente_desde > hoy ? ' <span class="badge info">próximo</span>' : ''}</td><td class="num">${$(v.smmlv)}</td><td class="num">${$(v.auxilio_transporte)}</td>
         <td>${puede && v.vigente_desde > hoy ? `<button type="button" class="btn btn-ghost btn-small" data-pren-val-borrar="${escapeHtml(v.vigente_desde)}">Quitar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4">Todavía no hay valores cargados (se usa $1.750.905 y $249.095).</td></tr>'}
     </tbody></table>
+    ${puede && filas.length > 1 ? `<button type="button" class="btn btn-secondary btn-small" data-pren-minimo="${escapeHtml(filas[filas.length - 1].vigente_desde)}" style="margin-top:6px">Subir al mínimo de ${escapeHtml(filas[filas.length - 1].vigente_desde.slice(0, 4))} a quienes ganan el mínimo anterior</button>` : ''}
     ${puede ? `<div class="pren-params" style="margin-top:8px">
       <label class="pren-param"><span>Vigente desde</span><input type="date" id="prenValFecha" value="${new Date().getFullYear() + 1}-01-01"></label>
       <label class="pren-param"><span>Salario mínimo mensual</span><input type="number" id="prenValMin" min="0" step="1" inputmode="numeric"></label>
@@ -9017,7 +9118,7 @@ async function prenFilasTodos(per){
         Object.assign(HOR, { areaId: a.id, cfg: cfg.data || { area_id: a.id }, estaciones: est.data || [], personal: per2.data || [], turnos: tur.data || [] });
         const datos = await prenCargar(per);
         if(datos.error) continue;
-        const res = prenCalcular(datos, per);
+        const res = prenRes(datos, per);
         grupos.push({ titulo: loc.name + ' · ' + a.name, cerrada: !!datos.cerrada, personas: prenPendientes(res) });
         const n = m => Math.round(m / 60 * 100) / 100;
         const hm = prenPct('horas_mes', 210) || 210;
@@ -9080,6 +9181,9 @@ async function prenCsv(detalle){
 document.getElementById('horSemana').addEventListener('click', e => {
   if(HOR.sub !== 'prenomina' || !PREN.datos) return;
   if(e.target.closest('#prenPesos')){ PREN.pesos = !PREN.pesos; prenRender(); return; }
+  if(e.target.closest('[data-pren-aprobar]')){ prenAprobar(e.target.closest('[data-pren-aprobar]')); return; }
+  if(e.target.closest('[data-pren-anular]')){ prenAnular(); return; }
+  if(e.target.closest('[data-pren-minimo]')){ prenSubirMinimo(e.target.closest('[data-pren-minimo]')); return; }
   const col = e.target.closest('[data-pren-colilla],[data-pren-colillas]');
   if(col){ prenColillas(col.dataset.prenColilla ? [col.dataset.prenColilla] : PREN.datos.res.map(r => r.p.id)); return; }
   const qa = e.target.closest('[data-pren-aj-borrar]');
@@ -9122,14 +9226,24 @@ document.getElementById('horSemana').addEventListener('change', async e => {
   if(sal){
     const v = e.target.value === '' ? null : Math.round(Number(e.target.value));
     if(v !== null && !(v >= 0)){ showToast('Escribe el salario en pesos, sin puntos', 'warn'); return; }
+    // Salario con fecha (sql/nomina_aprobacion_y_salarios.sql): el 1 o el 16 elegido arriba; borrar la casilla quita el cambio de esa fecha.
+    const desde = document.getElementById('prenSalDesde') ? document.getElementById('prenSalDesde').value : PREN.datos.desde;
+    if(v === null && !(PREN.datos.salHist || []).some(x => x.personal_id === sal && x.vigente_desde === desde)){ showToast('No hay un cambio de salario que arranque ese día para quitar', 'warn'); prenRender(); return; }
     const res = v === null
-      ? await supa.from('horario_salarios').delete().eq('personal_id', sal)
-      : await supa.from('horario_salarios').upsert({ personal_id: sal, area_id: HOR.areaId, salario: v, actualizado_por: profile.name || session.user.email, updated_at: new Date().toISOString() }, { onConflict: 'personal_id' });
-    if(res.error){ showToast('No se pudo guardar: ' + res.error.message, 'danger'); return; }
-    if(v === null) delete PREN.datos.salarios[sal]; else PREN.datos.salarios[sal] = v;
-    PREN.datos.res = prenCalcular(PREN.datos, PREN.datos.per);
-    showToast('Salario guardado', 'ok');
-    if(PREN.pesos){ const y = window.scrollY; prenRender(); window.scrollTo(0, y); }
+      ? await supa.rpc('nomina_salario_quitar', { p_personal: sal, p_desde: desde })
+      : await supa.rpc('nomina_salario_guardar', { p_personal: sal, p_salario: v, p_desde: desde });
+    if(res.error){ showToast('No se pudo guardar: ' + (/nomina_salario/.test(res.error.message) ? 'falta correr sql/nomina_aprobacion_y_salarios.sql' : res.error.message), 'danger'); return; }
+    const h = await supa.from('nomina_salarios').select('*').eq('area_id', HOR.areaId).order('vigente_desde');
+    PREN.datos.salHist = h.data || [];
+    PREN.datos.salarios = {}; PREN.datos.salHist.forEach(x => { if(x.vigente_desde <= PREN.datos.desde) PREN.datos.salarios[x.personal_id] = Number(x.salario); });
+    PREN.datos.res = prenRes(PREN.datos, PREN.datos.per);
+    showToast(v === null ? 'Cambio de salario quitado' : 'Salario guardado, vigente desde el ' + desde, 'ok');
+    { const y = window.scrollY, abierto = [...document.querySelectorAll('.pren-sec')].map(d => d.open); prenRender(); document.querySelectorAll('.pren-sec').forEach((d, i) => { d.open = abierto[i]; }); window.scrollTo(0, y); }
+    return;
+  }
+  if(e.target.id === 'prenSalDesde'){
+    PREN.salDesde = e.target.value;
+    const y = window.scrollY, abierto = [...document.querySelectorAll('.pren-sec')].map(d => d.open); prenRender(); document.querySelectorAll('.pren-sec').forEach((d, i) => { d.open = abierto[i]; }); window.scrollTo(0, y);
     return;
   }
   const doc = e.target.dataset.prenDoc;
@@ -9145,7 +9259,7 @@ document.getElementById('horSemana').addEventListener('change', async e => {
     let v = e.target.value;
     if(campo !== 'nota_dominical'){ v = Number(String(v).replace(',', '.')); if(!(v >= 0)){ showToast('Escribe un número', 'warn'); return; } }
     if(await horGuardarConfig('horario_config', HOR.areaId, { [campo]: v })){
-      PREN.datos.res = prenCalcular(PREN.datos, PREN.datos.per);
+      PREN.datos.res = prenRes(PREN.datos, PREN.datos.per);
       const abierto = [...document.querySelectorAll('.pren-sec')].map(d => d.open);
       prenRender();
       document.querySelectorAll('.pren-sec').forEach((d, i) => { d.open = abierto[i]; });
@@ -9171,7 +9285,7 @@ async function horPintarQuincena(){
   ]);
   if(carga !== QUIN.carga) return;
   if(datos.error){ box.innerHTML = sel + `<div class="empty-note">${escapeHtml(datos.error)}</div>`; return; }
-  const res = prenCalcular(datos, per);
+  const res = prenRes(datos, per);
   const desde = horIso(per.desde), hasta = horIso(per.hasta), hoy = horHoy();
   const h2 = m => horNum(Math.round(m / 60 * 100) / 100);
   const f = iso => { const d = new Date(iso + 'T12:00:00'); return HOR_DC[(d.getDay() + 6) % 7].toLowerCase() + ' ' + d.getDate(); };
