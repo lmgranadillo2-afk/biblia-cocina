@@ -56,5 +56,51 @@ select * from (
   -- Salario mínimo y auxilio del año
   select 10, 'Falta el mínimo y auxilio de este año', '', '', 'último cargado: ' || coalesce(to_char(max(vigente_desde), 'DD/MM/YYYY'), 'ninguno')
   from public.nomina_valores_anio having coalesce(max(vigente_desde), '2000-01-01') < date_trunc('year', current_date)::date
+  union all
+  -- En diciembre: el mínimo y auxilio del año que viene (cargarlos ANTES de cerrar la quincena del 1 al 15 de enero)
+  select 11, 'Falta el mínimo y auxilio del año que viene', '', '', 'cárgalos en Pre-nómina → Salario mínimo y auxilio por año'
+  where extract(month from current_date) = 12
+    and not exists (select 1 from public.nomina_valores_anio where vigente_desde = make_date(extract(year from current_date)::int + 1, 1, 1))
+  union all
+  -- Misma persona activa en dos áreas: le salen dos colillas, dos auxilios y la salud y pensión partidas
+  select 12, 'Persona en dos áreas', min(per.punto), string_agg(per.area, ' y '), max(p.nombre) || coalesce(' · C.C. ' || nullif(trim(max(p.documento)), ''), '')
+  from public.horario_personal p join per on per.area_id = p.area_id
+  where p.activo
+  group by coalesce(nullif(trim(p.documento), ''), lower(trim(p.nombre)))
+  having count(*) > 1
+  union all
+  -- Sin fecha de ingreso: no se calculan bien liquidaciones, vacaciones pendientes ni el 50 % de propinas
+  select 13, 'Persona sin fecha de ingreso', per.punto, per.area, p.nombre
+  from public.horario_personal p join per on per.area_id = p.area_id
+  where p.activo and p.fecha_ingreso is null
+  union all
+  -- Retirada pero todavía activa en Horarios
+  select 14, 'Tiene fecha de retiro y sigue activa', per.punto, per.area, p.nombre || ' · retiro ' || to_char(p.fecha_retiro, 'DD/MM/YYYY')
+  from public.horario_personal p join per on per.area_id = p.area_id
+  where p.activo and p.fecha_retiro is not null and p.fecha_retiro < current_date
+  union all
+  -- Marcaciones dudosas sin revisar (últimos 45 días): cuentan para el pago hasta que el líder las revise
+  select 15, 'Marcación dudosa sin revisar', per.punto, per.area, p.nombre || ' · ' || m.tipo || ' ' || to_char(m.at at time zone 'America/Bogota', 'DD/MM HH24:MI')
+  from public.horario_marcaciones m join public.horario_personal p on p.id = m.personal_id join per on per.area_id = m.area_id
+  where m.estado = 'valida' and m.dudosa and m.at > now() - interval '45 days'
+  union all
+  -- Entrada sin salida en días anteriores (últimos 45 días): al cerrar el turno se paga el turno completo programado
+  select 16, 'Entrada sin salida', per.punto, per.area, p.nombre || ' · ' || to_char(u.fecha_turno, 'DD/MM')
+  from (select distinct on (personal_id, fecha_turno) personal_id, area_id, fecha_turno, tipo
+        from public.horario_marcaciones where estado = 'valida' and at > now() - interval '45 days'
+        order by personal_id, fecha_turno, at desc) u
+  join public.horario_personal p on p.id = u.personal_id join per on per.area_id = u.area_id
+  where u.tipo = 'entrada' and u.fecha_turno < (now() at time zone 'America/Bogota')::date
+  union all
+  -- Persona activa sin rostro registrado: no puede marcar por cara
+  select 17, 'Persona sin rostro registrado', per.punto, per.area, p.nombre
+  from public.horario_personal p join per on per.area_id = p.area_id
+  where p.activo and not exists (select 1 from public.horario_rostros r where r.personal_id = p.id)
+  union all
+  -- Punto con personal y sin ubicación: la marcación no revisa que estén en el restaurante
+  select 18, 'Punto sin ubicación para marcar', l.name, '', 'Admin → Equipo → Puntos'
+  from public.locations l
+  where exists (select 1 from public.areas a join con_personal c on c.area_id = a.id where a.location_id = l.id)
+    and (l.geo_lat is null or l.geo_lng is null)
 ) x
 order by orden, punto, area, detalle;

@@ -7971,6 +7971,11 @@ function prenCalcular(d, per){
           || (x.tipo === 'nov' && x.nov.tipo !== 'vacante' && !(x.nov.tipo === 'permiso' && x.nov.remunerado === false)))) acum += diaPagado;
         if(diaFest && x.tipo === 'turno') acum += diaPagado;
         if(!enPeriodo) continue;
+        // Antes del ingreso o después del retiro (horario_personal.fecha_ingreso / fecha_retiro): sin contrato, como "vacante".
+        // El día 31 no cuenta (mes comercial de 30). Si ese día trabajó, se paga lo trabajado.
+        const sinContrato = x.tipo !== 'turno' && !(x.tipo === 'nov' && x.nov.tipo === 'vacante') && iso.slice(8) !== '31'
+          && ((p.fecha_ingreso && iso < p.fecha_ingreso) || (p.fecha_retiro && iso > p.fecha_retiro));
+        if(sinContrato){ r.vacante++; r.det.push({ ...det, tipo: 'vacio' }); continue; }
         if(x.tipo === 'nov'){
           const t = x.nov.tipo;
           if(t === 'incapacidad') r.incap++; else if(t === 'vacaciones') r.vac++; else if(t === 'vacante') r.vacante++; else if(t === 'calamidad') r.calam++; else if(t === 'compensatorio') r.comp++;
@@ -8793,7 +8798,11 @@ async function prenGuardarHoras(desde, hasta, res){
   const conPesos = horVeNomina();
   const filas = (res || []).map(r => { const f = { area_id: HOR.areaId, personal_id: r.p.id, desde, hasta, min: Object.fromEntries(PREN_HORAS_CAMPOS.map(k => [k, r.min[k] || 0])), updated_at: new Date().toISOString() };
     if(conPesos && r.sal) f.devengado = Math.round(prenDevengadoVac(prenLiquidar(r))); return f; });
-  if(filas.length) await supa.from('nomina_horas_quincena').upsert(filas, { onConflict: 'area_id,personal_id,desde' });
+  if(!filas.length) return;
+  // Solo con la función de la base: el líder guarda horas; admin y RRHH también los pesos (sql/nomina_arreglos_enero_1.sql).
+  const { error } = await supa.rpc('nomina_guardar_horas', { p_area: HOR.areaId, p_desde: desde, p_hasta: hasta,
+    p_filas: filas.map(f => ({ personal_id: f.personal_id, min: f.min, ...(f.devengado !== undefined ? { devengado: f.devengado } : {}) })) });
+  if(error) console.warn('nomina_guardar_horas', error.message);
 }
 // Salario mínimo y auxilio vigentes en una fecha (nomina_valores_anio). En una quincena cerrada solo cuentan los
 // valores que ya estaban cargados cuando se cerró, para que no cambie lo ya liquidado.
@@ -8920,7 +8929,7 @@ function prenSalariosHtml(res){
   </div></details>`;
 }
 function prenValoresHtml(){
-  const filas = (PREN.datos && PREN.datos.valores) || [], hoy = horHoy(), puede = horVeNomina();
+  const filas = (PREN.datos && PREN.datos.valores) || [], hoy = horHoy(), puede = esRrhh() || !!(profile && profile.is_super_admin);
   const $ = v => '$' + Math.round(Number(v)).toLocaleString('es-CO');
   return `<div class="pren-valores"><h4 style="margin:14px 0 4px">Salario mínimo y auxilio de transporte por año</h4>
     <p class="field-help">Se aplican solos desde su fecha. Cárgalos antes del 1 de enero. Cada quincena usa los vigentes en su primer día; las cerradas no cambian.</p>
@@ -9598,9 +9607,12 @@ async function kioscoMarcar(pid, tipo, opciones){
       const blob = await faceFoto(v, 320);
       const id = crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
       const path = `${kioscoAreaDe(pid)}/${hoy}/${id}.jpg`;
-      const up = await supa.storage.from('horario-marcaciones').upload(path, blob, { contentType: 'image/jpeg' });
+      let up = await supa.storage.from('horario-marcaciones').upload(path, blob, { contentType: 'image/jpeg' });
+      if(up.error) up = await supa.storage.from('horario-marcaciones').upload(path, blob, { contentType: 'image/jpeg' });
       if(!up.error) foto_path = path;
     } catch(_){}
+    // La base exige la foto de evidencia en la marcación por cara (sql/nomina_arreglos_enero_1.sql).
+    if(!foto_path && !opciones.manual){ kioscoPintar('error', 'No se pudo guardar la foto de la marcación. Revisa el internet e intenta de nuevo.'); return; }
     const fila = { area_id: kioscoAreaDe(pid), personal_id: pid, tipo, foto_path, distancia: opciones.distancia ?? null, dudosa: !!opciones.dudosa, manual: !!opciones.manual,
       geo_lat: geo ? geo.lat : null, geo_lng: geo ? geo.lng : null, geo_precision_m: geo ? geo.prec : null };
     const { data, error } = await supa.from('horario_marcaciones').insert(fila).select().single();
