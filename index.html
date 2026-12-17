@@ -6436,6 +6436,10 @@ const HOR_AYUDA_NOV = {
   permiso: 'No viene, o viene solo parte del día (anótalo en la nota).',
   calamidad: 'No viene por una calamidad doméstica (ej. enfermedad grave o muerte de un familiar). Pide el soporte si lo hay.',
   compensatorio: 'No viene porque compensa un día u horas ya trabajadas.',
+  maternidad: 'Licencia de maternidad (18 semanas). Se paga el día completo; la reconoce la EPS. Pide el soporte.',
+  paternidad: 'Licencia de paternidad (2 semanas). Se paga el día completo; la reconoce la EPS. Pide el soporte.',
+  luto: 'Licencia de luto (5 días hábiles). Se paga como un permiso remunerado. Pide el soporte.',
+  suspension: 'Suspensión disciplinaria: no se paga, no suma horas ni da auxilio. Anota el motivo.',
   vacante: 'El puesto no tiene a nadie (ej. el cocinero nuevo aún no empieza).',
   retardo: 'Llegó tarde. Se crea solo al cerrar el día; también se puede anotar aquí.',
 };
@@ -7494,7 +7498,7 @@ function horPintarNovedades(){
   let h = horBarraSemana();
   h += `<div class="hor-novs">${HOR.nov.length ? HOR.nov.map(n => `
     <div class="hor-nov ${n.tipo}">
-      <div><b>${escapeHtml(nombre(n.personal_id))}</b> <span class="badge ${badge(n.tipo)}">${HOR_TIPOS[n.tipo]}</span>${n.tipo === 'incapacidad' && n.origen === 'laboral' ? ' <span class="badge neutral">Laboral (ARL)</span>' : ''}${n.tipo === 'permiso' && n.remunerado === false ? ' <span class="badge neutral">No remunerado</span>' : n.tipo === 'permiso' && n.remunerado ? ' <span class="badge ok">Remunerado</span>' : ''}
+      <div><b>${escapeHtml(nombre(n.personal_id))}</b> <span class="badge ${badge(n.tipo)}">${HOR_TIPOS[n.tipo]}</span>${n.tipo === 'incapacidad' && n.origen === 'laboral' ? ' <span class="badge neutral">Laboral (ARL)</span>' : ''}${n.tipo === 'incapacidad' && n.prorroga ? ' <span class="badge neutral">Prórroga</span>' : ''}${n.tipo === 'permiso' && n.remunerado === false ? ' <span class="badge neutral">No remunerado</span>' : n.tipo === 'permiso' && n.remunerado ? ' <span class="badge ok">Remunerado</span>' : ''}
         <div class="m">${horRangoNov(n)}${n.creado_por ? ' · por ' + escapeHtml(n.creado_por) : ''}</div>
         ${n.nota ? `<p>${escapeHtml(n.nota)}</p>` : ''}
         ${horSoportesHtml(n)}</div>
@@ -7507,6 +7511,7 @@ function horPintarNovedades(){
     <div class="field"><label class="field-label" for="horNovD">Desde</label><input type="date" id="horNovD" value="${def}" required></div>
     <div class="field"><label class="field-label" for="horNovH">Hasta</label><input type="date" id="horNovH" value="${def}" required></div>
     <div class="field" id="horNovOrigenBox"><label class="field-label" for="horNovOrigen">Origen</label><select id="horNovOrigen"><option value="general">Enfermedad general (EPS)</option><option value="laboral">Accidente o enfermedad laboral (ARL)</option></select></div>
+    <label class="field full" id="horNovProBox" style="display:flex; gap:8px; align-items:center"><input type="checkbox" id="horNovPro"> <span>Es prórroga de la incapacidad anterior <small class="field-help" id="horNovProAyuda">(la misma enfermedad, sin volver a trabajar: sigue contando los días desde la primera)</small></span></label>
     <div class="field" id="horNovRemBox" hidden><label class="field-label" for="horNovRem">¿Remunerado?</label><select id="horNovRem"><option value="si">Sí, se paga</option><option value="no">No se paga</option></select></div>
     <span class="field-help full" id="horNovAyuda">${HOR_AYUDA_NOV.incapacidad}</span>
     <div class="field full"><label class="field-label" for="horNovN">Nota</label><input type="text" id="horNovN" maxlength="300" placeholder="Ej.: incapacidad de 3 días, trae soporte"></div>
@@ -7516,6 +7521,34 @@ function horPintarNovedades(){
   </form>
   <p class="field-help">La novedad tapa la casilla en la grilla y no cuenta en la cobertura; si deja una estación corta, sale en rojo en Semana. El equipo solo ve "No viene", sin el motivo.</p>`;
   box.innerHTML = h;
+  horNovProrroga();
+}
+// Prórroga de incapacidad: se marca sola si la incapacidad anterior de la persona terminó el día antes. Se puede
+// marcar a mano si hubo unos días de diferencia (hasta 30, misma enfermedad). La pre-nómina sigue contando los días.
+async function horNovProrroga(){
+  const box = document.getElementById('horNovProBox'), chk = document.getElementById('horNovPro'), ayuda = document.getElementById('horNovProAyuda');
+  if(!box) return;
+  const tipo = document.getElementById('horNovT').value, pid = document.getElementById('horNovP').value, desde = document.getElementById('horNovD').value;
+  box.style.display = tipo === 'incapacidad' ? 'flex' : 'none';
+  if(tipo !== 'incapacidad' || !pid || !desde) return;
+  const { data } = await supa.from('horario_novedades').select('desde, hasta').eq('personal_id', pid).eq('tipo', 'incapacidad')
+    .lt('hasta', desde).gte('hasta', prenSumarDias(desde, -30)).order('hasta', { ascending: false }).limit(1);
+  const prev = data && data[0];
+  const f = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+  chk.checked = !!(prev && prev.hasta === prenSumarDias(desde, -1));
+  ayuda.textContent = prev ? `(la anterior fue del ${f(prev.desde)} al ${f(prev.hasta)}${chk.checked ? ': sigue contando desde ahí' : '; márcala si es la misma enfermedad'})` : '(no hay una incapacidad en los 30 días anteriores)';
+}
+// Día de la incapacidad contando las prórrogas: suma los días de las incapacidades anteriores encadenadas.
+function prenDiaIncapacidad(n, iso, lista){
+  let dia = Math.round((new Date(iso + 'T12:00:00') - new Date(n.desde + 'T12:00:00')) / 864e5) + 1, cur = n, vistos = 0;
+  while(cur.prorroga && vistos++ < 50){
+    const prev = lista.filter(x => x.personal_id === cur.personal_id && x.tipo === 'incapacidad' && x.id !== cur.id && x.hasta < cur.desde && x.hasta >= prenSumarDias(cur.desde, -30))
+      .sort((a, b) => b.hasta.localeCompare(a.hasta))[0];
+    if(!prev) break;
+    dia += Math.round((new Date(prev.hasta + 'T12:00:00') - new Date(prev.desde + 'T12:00:00')) / 864e5) + 1;
+    cur = prev;
+  }
+  return dia;
 }
 document.getElementById('horSemana').addEventListener('submit', async e => {
   if(e.target.id !== 'horNovForm') return;
@@ -7530,7 +7563,7 @@ document.getElementById('horSemana').addEventListener('submit', async e => {
     area_id: HOR.areaId, personal_id: document.getElementById('horNovP').value, tipo: document.getElementById('horNovT').value,
     desde, hasta, nota: document.getElementById('horNovN').value.trim() || null, creado_por: profile.name || session.user.email,
     ...(document.getElementById('horNovT').value === 'permiso' ? { remunerado: document.getElementById('horNovRem').value === 'si' } : {}),
-    ...(document.getElementById('horNovT').value === 'incapacidad' ? { origen: document.getElementById('horNovOrigen').value } : {}),
+    ...(document.getElementById('horNovT').value === 'incapacidad' ? { origen: document.getElementById('horNovOrigen').value, prorroga: document.getElementById('horNovPro').checked } : {}),
   }).select().single();
   if(error){ showToast(/row-level security/i.test(error.message) ? 'Esas fechas están en una quincena cerrada: no se pueden agregar novedades' : 'No se pudo guardar: ' + error.message, 'danger'); btn.disabled = false; return; }
   if(archivos.length && creada){ showToast('Subiendo soporte...', 'ok'); await horSubirSoportes(creada, archivos); }
@@ -7786,7 +7819,8 @@ document.getElementById('horSemana').addEventListener('click', async e => {
   await horCargarSemana();
 });
 document.getElementById('horSemana').addEventListener('change', async e => {
-  if(e.target.id === 'horNovT'){ document.getElementById('horNovAyuda').textContent = HOR_AYUDA_NOV[e.target.value]; document.getElementById('horNovRemBox').hidden = e.target.value !== 'permiso'; document.getElementById('horNovOrigenBox').hidden = e.target.value !== 'incapacidad'; return; }
+  if(e.target.id === 'horNovT'){ document.getElementById('horNovAyuda').textContent = HOR_AYUDA_NOV[e.target.value]; document.getElementById('horNovRemBox').hidden = e.target.value !== 'permiso'; document.getElementById('horNovOrigenBox').hidden = e.target.value !== 'incapacidad'; horNovProrroga(); return; }
+  if(e.target.id === 'horNovP' || e.target.id === 'horNovD'){ horNovProrroga(); return; }
   if(e.target.id === 'horRegExtra' && e.target.value){
     const fecha = horIso(horFecha(HOR.diaReg));
     HOR.agregar = false;
@@ -7873,6 +7907,8 @@ async function prenCargar(per){
     supa.from('nomina_salarios').select('*').eq('area_id', a).order('vigente_desde'),
   ]);
   const cerrada = await supa.from('horario_quincenas_cerradas').select('*').eq('area_id', a).eq('desde', desde).maybeSingle();
+  // Incapacidades anteriores (hasta 2 años): para seguir contando los días de las prórrogas.
+  const incHist = await supa.from('horario_novedades').select('*').eq('area_id', a).eq('tipo', 'incapacidad').lt('desde', lunes1).gte('hasta', prenSumarDias(lunes1, -730));
   const cambios = await supa.from('horario_cambios_cierre').select('*').eq('area_id', a).gte('fecha', desde).lte('fecha', hasta).order('at', { ascending: false });
   const err = [sem, nov, reg, cer, fes, sal].find(r => r.error);
   if(err) return { error: /nomina_salarios/.test(err.error.message) ? 'Falta correr sql/nomina_aprobacion_y_salarios.sql en Supabase.' : /horario_(festivos|salarios)|recargo|remunerado/.test(err.error.message) ? 'La pre-nómina todavía no está lista en la base de datos (falta correr sql/horarios_5_prenomina.sql).' : 'No se pudo cargar: ' + err.error.message };
@@ -7898,7 +7934,8 @@ async function prenCargar(per){
     const col = await supa.from('nomina_colillas').select('personal_id, datos').eq('aprobacion_id', ap.data.id);
     if(!col.error){ aprobada = ap.data; fotoRes = (col.data || []).map(c => prenDeFoto(c.datos)).sort((x, y) => HOR.personal.findIndex(p => p.id === x.p.id) - HOR.personal.findIndex(p => p.id === y.p.id)); }
   }
-  return { lunes1, lunesN, semPorLunes, asigPor, regPor, cerrados, festivos, salarios, salHist, aprobada, fotoRes, nov: nov.data || [], desde, hasta, cerrada: cerrada.error ? null : cerrada.data,
+  const novs = nov.data || [], incAntes = (incHist.data || []).filter(x => !novs.some(y => y.id === x.id));
+  return { lunes1, lunesN, semPorLunes, asigPor, regPor, cerrados, festivos, salarios, salHist, aprobada, fotoRes, nov: novs, incTodas: [...incAntes, ...novs.filter(x => x.tipo === 'incapacidad')], desde, hasta, cerrada: cerrada.error ? null : cerrada.data,
     cambios: cambios.error || !cerrada.data ? [] : (cambios.data || []).filter(c => c.at > cerrada.data.cerrado_at) };
 }
 
@@ -7939,7 +7976,7 @@ const PREN_CFG_FOTO = ['horas_mes', 'jornada_max', 'nocturno_desde', 'nocturno_h
 function prenAFoto(r){
   const L = prenLiquidar(r), { p } = r;
   const det = r.det.map(x => ({ iso: x.iso, dia: x.dia, tipo: x.tipo, fest: x.fest, min: x.min, extra: x.extra, noct: x.noct,
-    x: { tipo: x.x.tipo, prog: !!x.x.prog, sinHorario: !!x.x.sinHorario,
+    diaIncap: x.diaIncap || null, x: { tipo: x.x.tipo, prog: !!x.x.prog, sinHorario: !!x.x.sinHorario,
       a: x.x.a ? { codigo: x.x.a.codigo || '', tramos: horTramosDe(x.x.a) } : null,
       reg: x.x.reg ? { estado: x.x.reg.estado, minutos_tarde: x.x.reg.minutos_tarde, nota: x.x.reg.nota || '' } : null,
       nov: x.x.nov ? { tipo: x.x.nov.tipo, remunerado: x.x.nov.remunerado, nota: x.x.nov.nota || '', origen: x.x.nov.origen || null, desde: x.x.nov.desde } : null } }));
@@ -7973,6 +8010,7 @@ function prenCalcular(d, per){
         const iso = prenSumarDias(lunes, dia - 1), enPeriodo = iso >= d.desde && iso <= d.hasta;
         const x = prenDia(d, p, iso, lunes, dia);
         const det = { iso, dia, tipo: x.tipo, fest: d.festivos[iso] || null, min: 0, extra: 0, noct: 0, x };
+        if(x.tipo === 'nov' && x.nov.tipo === 'incapacidad') det.diaIncap = prenDiaIncapacidad(x.nov, iso, d.incTodas || d.nov);
         // v2: el turno de un festivo (o de un domingo, si el domingo tiene recargo) no suma a las 42 h: ese día cuenta 7 h
         // fijas en la semana y solo es extra lo que pase de 7 h en el mismo día (como el sistema de marcación anterior).
         const diaFest = reglas !== 1 && (!!d.festivos[iso] || (pDom > 0 && new Date(iso + 'T12:00:00').getDay() === 0));
@@ -8687,7 +8725,7 @@ function prenLiquidar(r){
   const tope = pct => Math.min(vd, Math.max(vd * pct, smmlv / 30)); // nunca menos del mínimo diario ni más del día completo
   r.det.forEach(x => {
     if(x.tipo !== 'nov' || x.x.nov.tipo !== 'incapacidad') return;
-    const n = x.x.nov, dia = Math.round((new Date(x.iso + 'T12:00:00') - new Date(n.desde + 'T12:00:00')) / 864e5) + 1;
+    const n = x.x.nov, dia = (r.reglas !== 1 && x.diaIncap) || Math.round((new Date(x.iso + 'T12:00:00') - new Date(n.desde + 'T12:00:00')) / 864e5) + 1; // con prórrogas
     if(n.origen === 'laboral'){ incArl++; vIncArl += vd; return; }
     if(r.reglas === 1){
       const v = tope(dia > 90 ? 0.5 : pInc);
