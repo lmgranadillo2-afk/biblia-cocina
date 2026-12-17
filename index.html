@@ -8444,20 +8444,29 @@ async function liqCargarPersonal(){
 async function liqCargarInfo(id){
   const p = LIQ.personal.find(x => x.id === id); if(!p) return null;
   const hoy = horHoy(), hace = prenSumarDias(hoy, -365);
-  const [sal, hist, nov, fes, val] = await Promise.all([
+  const [sal, hist, nov, fes, val, sp] = await Promise.all([
     supa.from('nomina_salarios').select('salario, vigente_desde').eq('personal_id', id).lte('vigente_desde', hoy).order('vigente_desde', { ascending: false }).limit(1),
     supa.from('nomina_horas_quincena').select('desde, devengado').eq('personal_id', id).gte('desde', hace).order('desde'),
     supa.from('horario_novedades').select('desde, hasta, tipo').eq('personal_id', id).eq('tipo', 'vacaciones').order('desde'),
     supa.from('horario_festivos').select('fecha, nombre'),
     supa.from('nomina_valores_anio').select('*').order('vigente_desde'),
+    supa.from('horario_novedades').select('desde, hasta, tipo, remunerado').eq('personal_id', id).in('tipo', ['suspension', 'permiso']).order('desde'),
   ]);
   const fest = {}; (fes.data || []).forEach(x => { fest[x.fecha] = x.nombre; });
   const v = (val.data || []).filter(x => x.vigente_desde <= hoy).pop();
   const salario = sal.data && sal.data[0] ? Number(sal.data[0].salario) : 0; // el vigente hoy (nomina_salarios)
   const q = (hist.data || []).filter(x => x.devengado !== null && x.devengado !== undefined);
   const promMes = q.length ? q.reduce((t, x) => t + Number(x.devengado), 0) / q.length * 2 : 0;
-  return { p, salario, promMes, quincenas: q.length, vacNov: nov.data || [], fest,
+  // Días sin pago que se descuentan de prima, cesantías y vacaciones (art. 53 CST): suspensiones y permisos no remunerados.
+  const sinPago = (sp.data || []).filter(x => x.tipo === 'suspension' || x.remunerado === false);
+  return { p, salario, promMes, quincenas: q.length, vacNov: nov.data || [], fest, sinPago,
     smmlv: v ? Number(v.smmlv) : prenPct('smmlv', 1750905), aux: v ? Number(v.auxilio_transporte) : prenPct('auxilio_transporte', 249095) };
+}
+// Días sin pago (suspensión o permiso no remunerado) entre a y b, contados una vez cada uno.
+function liqDiasSinPago(info, a, b){
+  const dias = new Set();
+  (info.sinPago || []).forEach(x => { for(let d = x.desde < a ? a : x.desde; d <= x.hasta && d <= b; d = prenSumarDias(d, 1)) dias.add(d); });
+  return dias.size;
 }
 // Días hábiles de vacaciones ya disfrutados (novedades de vacaciones desde la fecha de ingreso).
 function liqVacTomadas(info, ingreso, hasta){
@@ -8481,17 +8490,20 @@ function liqCalcularDefinitiva(info, f){
   L('Auxilio de transporte pendiente', `${dPend} días × ${prenPesos(info.aux / 30)}`, conAux ? info.aux / 30 * dPend : 0);
   // Prima del semestre
   const y = retiro.slice(0, 4), iniSem = retiro.slice(5, 7) <= '06' ? y + '-01-01' : y + '-07-01';
-  const dPrima = liqD360(f.primaDesde || (ingreso > iniSem ? ingreso : iniSem), retiro);
-  L('Prima de servicios', `${prenPesos(basePrest)} × ${dPrima} días ÷ 360`, basePrest * dPrima / 360);
+  const iniPrima = f.primaDesde || (ingreso > iniSem ? ingreso : iniSem), spPrima = liqDiasSinPago(info, iniPrima, retiro);
+  const dPrima = Math.max(0, liqD360(iniPrima, retiro) - spPrima), menos = k => k ? ` (${k} sin pago descontados)` : '';
+  L('Prima de servicios', `${prenPesos(basePrest)} × ${dPrima} días${menos(spPrima)} ÷ 360`, basePrest * dPrima / 360);
   // Cesantías e intereses del año
-  const dCes = liqD360(f.cesDesde || (ingreso > y + '-01-01' ? ingreso : y + '-01-01'), retiro);
-  const ces = L('Cesantías', `${prenPesos(basePrest)} × ${dCes} días ÷ 360`, basePrest * dCes / 360);
+  const iniCes = f.cesDesde || (ingreso > y + '-01-01' ? ingreso : y + '-01-01'), spCes = liqDiasSinPago(info, iniCes, retiro);
+  const dCes = Math.max(0, liqD360(iniCes, retiro) - spCes);
+  const ces = L('Cesantías', `${prenPesos(basePrest)} × ${dCes} días${menos(spCes)} ÷ 360`, basePrest * dCes / 360);
   L('Intereses sobre cesantías', `${prenPesos(ces)} × ${dCes} días × 12 % ÷ 360`, ces * dCes * 0.12 / 360);
   // Vacaciones
-  const dTotal = liqD360(ingreso, retiro), causadas = Math.round(dTotal * 15 / 360 * 100) / 100;
+  const dTotal = liqD360(ingreso, retiro), spVac = liqDiasSinPago(info, ingreso, retiro) + (Number(f.noPagOtros) || 0);
+  const causadas = Math.round(Math.max(0, dTotal - spVac) * 15 / 360 * 100) / 100;
   const tomadas = f.vacTomadas === '' || f.vacTomadas === undefined ? liqVacTomadas(info, ingreso, retiro) : Number(f.vacTomadas);
   const vacPend = Math.max(0, Math.round((causadas - tomadas) * 100) / 100);
-  L('Vacaciones pendientes', `${horNum(vacPend)} días (${horNum(causadas)} causados − ${horNum(tomadas)} disfrutados) × ${prenPesos(diaBase)}`, diaBase * vacPend);
+  L('Vacaciones pendientes', `${horNum(vacPend)} días (${horNum(causadas)} causados${spVac ? ', ya descontados ' + spVac + ' días sin pago' : ''} − ${horNum(tomadas)} disfrutados) × ${prenPesos(diaBase)}`, diaBase * vacPend);
   // Indemnización (art. 64 CST)
   let indem = 0, indemTxt = '';
   if(f.motivo === 'sinjusta'){
@@ -8510,12 +8522,13 @@ function liqCalcularDefinitiva(info, f){
   if(ibc){ ded.push({ concepto: 'Salud (4 %)', detalle: 'sobre ' + prenPesos(ibc), valor: Math.round(ibc * 0.04) }); ded.push({ concepto: 'Pensión (4 %)', detalle: 'sobre ' + prenPesos(ibc), valor: Math.round(ibc * 0.04) }); }
   (f.extra || []).filter(x => x.tipo === 'ded' && Number(x.valor) > 0).forEach(x => ded.push({ concepto: x.concepto || 'Descuento', detalle: '', valor: Math.round(Number(x.valor)) }));
   const dev = lineas.reduce((t, x) => t + x.valor, 0), tded = ded.reduce((t, x) => t + x.valor, 0);
-  return { lineas, ded, dev, tded, neto: dev - tded, base, variable, sal, auxMes, dTotal, causadas, tomadas, vacPend, dPend, salPend };
+  return { lineas, ded, dev, tded, neto: dev - tded, base, variable, sal, auxMes, dTotal, spVac, causadas, tomadas, vacPend, dPend, salPend };
 }
 function liqCalcularVacaciones(info, f){
   const { base, variable } = liqBase(info), diaBase = base / 30;
   const hasta = f.inicio || horHoy(), dTotal = liqD360(f.ingreso, prenSumarDias(hasta, -1));
-  const causadas = Math.round(dTotal * 15 / 360 * 100) / 100;
+  const spVac = liqDiasSinPago(info, f.ingreso, prenSumarDias(hasta, -1)) + (Number(f.noPagOtros) || 0);
+  const causadas = Math.round(Math.max(0, dTotal - spVac) * 15 / 360 * 100) / 100;
   const tomadas = f.vacTomadas === '' || f.vacTomadas === undefined ? liqVacTomadas(info, f.ingreso, prenSumarDias(hasta, -1)) : Number(f.vacTomadas);
   const pend = Math.max(0, Math.round((causadas - tomadas) * 100) / 100);
   const habiles = Math.max(1, Math.round(Number(f.dias) || 15));
@@ -8556,6 +8569,7 @@ async function horPintarLiquidar(recargar){
         ${f.motivo === 'sinjusta' ? `<label class="liq-f"><span>Contrato</span><select id="liqContrato"><option value="indefinido" ${f.contrato !== 'fijo' ? 'selected' : ''}>Término indefinido</option><option value="fijo" ${f.contrato === 'fijo' ? 'selected' : ''}>Término fijo</option></select></label>
           ${f.contrato === 'fijo' ? fecha('liqFinContrato', 'Fin del contrato', f.finContrato) : ''}` : ''}
         <label class="liq-f"><span>Vacaciones disfrutadas (días hábiles)</span><input type="number" id="liqVacTom" min="0" step="0.5" value="${e(String(f.vacTomadas))}" placeholder="${horNum(c.tomadas)} según novedades"><small>vacío = las novedades de vacaciones</small></label>
+        <label class="liq-f"><span>Otros días sin pago (antes de usar la app)</span><input type="number" id="liqNoPag" min="0" step="1" value="${e(String(f.noPagOtros || ''))}" placeholder="0"><small>${liqDiasSinPago(info, f.ingreso, f.retiro || horHoy())} ya salen de Novedades (suspensiones y permisos sin pago); se descuentan de las vacaciones</small></label>
         <details class="liq-mas"><summary>Fechas de corte (si ya se pagó o consignó algo)</summary>
           ${fecha('liqPrimaDesde', 'Prima desde', f.primaDesde, 'vacío = inicio del semestre o ingreso')}${fecha('liqCesDesde', 'Cesantías desde', f.cesDesde, 'vacío = 1 de enero o ingreso')}</details>
         ${baseTxt}</div>
@@ -8576,6 +8590,7 @@ async function horPintarLiquidar(recargar){
         ${fecha('liqIngreso', 'Fecha de ingreso', f.ingreso)}${fecha('liqInicio', 'Sale a vacaciones el', f.inicio)}
         <label class="liq-f"><span>Días hábiles a disfrutar</span><input type="number" id="liqDias" min="1" max="60" step="1" value="${e(String(f.dias))}"></label>
         <label class="liq-f"><span>Vacaciones ya disfrutadas (días hábiles)</span><input type="number" id="liqVacTom" min="0" step="0.5" value="${e(String(f.vacTomadas))}" placeholder="${horNum(c.tomadas)} según novedades"><small>vacío = las novedades de vacaciones</small></label>
+        <label class="liq-f"><span>Otros días sin pago (antes de usar la app)</span><input type="number" id="liqNoPag" min="0" step="1" value="${e(String(f.noPagOtros || ''))}" placeholder="0"><small>${liqDiasSinPago(info, f.ingreso, f.retiro || horHoy())} ya salen de Novedades (suspensiones y permisos sin pago); se descuentan de las vacaciones</small></label>
         ${baseTxt}</div>
       <div class="prop-kpis"><div class="prop-kpi"><span>Días pendientes hoy</span><b>${horNum(c.pend)}</b><small>${horNum(c.causadas)} causados − ${horNum(c.tomadas)} disfrutados</small></div>
         <div class="prop-kpi"><span>Del ${propDiaTxt(f.inicio)} al ${propDiaTxt(c.fin)}</span><b>${c.habiles} hábiles</b><small>${c.calendario} días calendario · regresa el ${propDiaTxt(c.regreso)}</small></div>
@@ -8689,7 +8704,7 @@ document.getElementById('horSemana').addEventListener('change', e => {
   if(HOR.sub !== 'liquidar') return;
   const t = e.target, f = LIQ.f;
   if(t.id === 'liqPersona'){ liqElegir(t.value); return; }
-  const mapa = { liqIngreso: 'ingreso', liqRetiro: 'retiro', liqPagado: 'pagadoHasta', liqMotivo: 'motivo', liqContrato: 'contrato', liqFinContrato: 'finContrato', liqVacTom: 'vacTomadas', liqPrimaDesde: 'primaDesde', liqCesDesde: 'cesDesde', liqInicio: 'inicio', liqDias: 'dias' };
+  const mapa = { liqIngreso: 'ingreso', liqRetiro: 'retiro', liqPagado: 'pagadoHasta', liqMotivo: 'motivo', liqContrato: 'contrato', liqFinContrato: 'finContrato', liqVacTom: 'vacTomadas', liqPrimaDesde: 'primaDesde', liqCesDesde: 'cesDesde', liqInicio: 'inicio', liqDias: 'dias', liqNoPag: 'noPagOtros' };
   if(t.id === 'liqInactivar'){ f.inactivar = t.checked; return; }
   if(t.dataset.liqX !== undefined){ LIQ.extra[+t.dataset.liqX][t.dataset.k] = t.value; horPintarLiquidar(false); return; }
   if(mapa[t.id]){ if(['liqInicio', 'liqRetiro', 'liqIngreso', 'liqPagado'].includes(t.id) && !t.value) return; f[mapa[t.id]] = t.value; horPintarLiquidar(false); }
