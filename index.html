@@ -6423,8 +6423,41 @@ function horBloqueado(dia){ return !!HOR.bloqueadas[horIso(horFecha(dia))]; }
 function horDias(){ return HOR.puente ? 8 : 7; }
 function horDiaNombre(d, corto){ return (corto ? HOR_DC : HOR_DIAS)[(d - 1) % 7]; }
 function horEditableDia(d){ return d === 8 ? !!(HOR.editor && HOR.puente && (!HOR.semanaSig || HOR.semanaSig.estado === 'borrador')) : horEditable(); }
+// Tope de horas de una persona esta semana: el suyo o el que autorizó RRHH (0 = sin tope propio).
+function horTopeDe(pid){
+  const p = HOR.personal.find(x => x.id === pid), t = p ? Number(p.horas_max_semana) || 0 : 0;
+  if(!t) return 0;
+  const a = (HOR.topeAut || {})[pid];
+  return Math.max(t, a ? Number(a.horas_max) || 0 : 0);
+}
+// Horas programadas en la semana (días 1 a 7, sin descansos), como las cuenta la base; sinDia + extra = la casilla que se cambia.
+function horHorasProg(pid, sinDia, extra){
+  let h = extra || 0;
+  for(let d = 1; d <= 7; d++){ if(d === sinDia) continue; const a = HOR.asig[pid + '|' + d]; if(a && a.tipo !== 'descanso') h += Number(a.horas) || 0; }
+  return h;
+}
+const horTopeMsg = (nombre, h, tope) => `${nombre} quedaría con ${horNum(h)} h y su tope es de ${horNum(tope)} h a la semana. Solo Recursos humanos puede autorizar más horas.`;
+// Quita turnos (del último día hacia atrás) a quien pase su tope: para copiar y proponer semana.
+function horRecortarTope(filas){
+  const porP = {}, quitar = new Set(), recortados = [];
+  filas.forEach(f => { if(f.tipo !== 'descanso' && f.dia >= 1 && f.dia <= 7) (porP[f.personal_id] ||= []).push(f); });
+  Object.entries(porP).forEach(([pid, fs]) => {
+    const tope = horTopeDe(pid); if(!tope) return;
+    let tot = fs.reduce((t, f) => t + (Number(f.horas) || 0), 0);
+    if(tot <= tope + 0.01) return;
+    fs.slice().sort((x, y) => y.dia - x.dia).forEach(f => { if(tot > tope + 0.01){ quitar.add(f); tot -= Number(f.horas) || 0; } });
+    const p = HOR.personal.find(x => x.id === pid); recortados.push((p ? p.nombre : '?') + ' (' + horNum(tope) + ' h)');
+  });
+  return { filas: filas.filter(f => !quitar.has(f)), recortados };
+}
 // Guarda (fila) o borra (null) una casilla; el día 8 va al lunes de la semana siguiente (la crea en borrador si falta).
 async function horGuardarCasilla(pid, d, fila){
+  // Tope de horas (sabatinos): no se programa por encima sin autorización de RRHH. La base también lo revisa.
+  if(fila && fila.tipo !== 'descanso' && d <= 7){
+    const tope = horTopeDe(pid), ant = HOR.asig[pid + '|' + d], h = Number(fila.horas) || 0;
+    const sube = !ant || ant.tipo === 'descanso' || h > (Number(ant.horas) || 0), tot = horHorasProg(pid, d, h);
+    if(tope && sube && tot > tope + 0.01){ const p = HOR.personal.find(x => x.id === pid); return { error: { message: horTopeMsg(p ? p.nombre : 'Esta persona', tot, tope) } }; }
+  }
   let semId = HOR.semana && HOR.semana.id, dia = d;
   if(d === 8){
     dia = 1;
@@ -6439,7 +6472,7 @@ async function horGuardarCasilla(pid, d, fila){
   if(fila){
     const { data, error } = await supa.from('horario_asignaciones')
       .upsert({ semana_id: semId, personal_id: pid, dia, ...fila, updated_at: new Date().toISOString() }, { onConflict: 'semana_id,personal_id,dia' }).select().single();
-    if(error) return { error };
+    if(error) return { error: { ...error, message: String(error.message || '').replace(/^.*TOPE_HORAS: /, '') } };
     HOR.asig[k] = data;
   } else if(HOR.asig[k]){
     const { error } = await supa.from('horario_asignaciones').delete().eq('id', HOR.asig[k].id);
@@ -6640,7 +6673,10 @@ async function horCargarSemana(){
   }
   const domingo = horIso(horFecha(puente ? 8 : 7));
   let nov = [], reg = {}, cerrados = {}, regError = null;
-  let quincenas = [], habilitados = {}, marcas = {};
+  let quincenas = [], habilitados = {}, marcas = {}, topeAut = {};
+  // Autorizaciones de RRHH para pasar el tope de horas esta semana (sql/horarios_tope_autorizaciones.sql).
+  consultas.push(supa.from('horario_tope_autorizaciones').select('*').eq('area_id', HOR.areaId).eq('lunes', lunes)
+    .then(r => { (r.error ? [] : (r.data || [])).forEach(x => { topeAut[x.personal_id] = x; }); }));
   consultas.push(supa.from('horario_quincenas_cerradas').select('*').eq('area_id', HOR.areaId).lte('desde', domingo).gte('hasta', lunes)
     .then(r => { quincenas = r.error ? [] : (r.data || []); }));
   if(horLee()){
@@ -6665,7 +6701,7 @@ async function horCargarSemana(){
   await Promise.all(consultas);
   if(carga !== HOR.carga) return;
   Object.assign(HOR, { puente, semanaSig: puente ? (semSig.data || null) : null });
-  Object.assign(HOR, { semana: sem.data || null, asig, tareaAsig, domPasadoTemprano: domPasado, haySemanaAnterior: !!ant.data, imgBlob: null, confirmar: false, nov, reg, cerrados, regError, quincenas, habilitados, marcas });
+  Object.assign(HOR, { semana: sem.data || null, asig, tareaAsig, domPasadoTemprano: domPasado, haySemanaAnterior: !!ant.data, imgBlob: null, confirmar: false, nov, reg, cerrados, regError, quincenas, habilitados, marcas, topeAut });
   HOR.bloqueadas = {};
   quincenas.forEach(q => { for(let d = 1; d <= horDias(); d++){ const f = horIso(horFecha(d)); if(f >= q.desde && f <= q.hasta) HOR.bloqueadas[f] = q; } });
   horPintar();
@@ -6752,8 +6788,8 @@ function horValidar(){
     const h = horHoras(p.id);
     horas[p.id] = h > jornada ? 'warn' : 'ok';
     // Tope propio de horas a la semana (ej. sabatinos: 36 h; sql/horarios_tope_horas_persona.sql).
-    const tope = Number(p.horas_max_semana) || 0;
-    if(tope && h > tope) err.push({ k: p.id + '|h', t: `${p.nombre} suma ${horNum(h)} h y su tope es de ${horNum(tope)} h a la semana.` });
+    const tope = horTopeDe(p.id);
+    if(tope && h > tope) err.push({ k: p.id + '|h', t: `${p.nombre} suma ${horNum(h)} h y su tope es de ${horNum(tope)} h a la semana. Solo Recursos humanos puede autorizar más horas.` });
     if(h > jornada + HOR_EXTRA_MAX) warn.push({ k: p.id + '|h', t: `${p.nombre} suma ${horNum(h)} h: pasa también el tope de ${HOR_EXTRA_MAX} h extra a la semana.` });
   }
   if(vacias.length) warn.push({ k: vacias[0], t: vacias.length === 1 ? 'Hay 1 casilla sin turno.' : `Hay ${vacias.length} casillas sin turno.` });
@@ -6869,6 +6905,7 @@ function horPintarSemana(){
   if(horEditable()) html += horChecksHtml(v);
   if(HOR.editor && s.estado === 'publicada') html += horCambiosHtml(v);
   html += horGrillaHtml(v);
+  html += horTopesHtml();
   html += `<div class="hor-leyenda">
     <span><i class="hor-sw" style="background:var(--surface-2)"></i>Descanso</span>
     <span><i class="hor-sw" style="border-color:var(--border-strong);border-style:dashed"></i>Otro horario</span>
@@ -6903,6 +6940,43 @@ function horPintarSemana(){
   if(s.estado === 'publicada') horDibujarImagen();
 }
 
+// Personas con tope de horas (sabatinos): programadas vs tope; RRHH y super admin autorizan más para esta semana.
+function horTopesHtml(){
+  const gente = HOR.personal.filter(p => p.activo && Number(p.horas_max_semana));
+  const puede = esRrhh() || !!(profile && profile.is_super_admin);
+  if(!gente.length || !(puede || HOR.editor)) return '';
+  const e = escapeHtml;
+  return `<div class="hor-checks"><div class="hor-check warn"><h3><span class="badge neutral">Tope de horas</span> Personas con tope esta semana</h3>
+    <ul>${gente.map(p => {
+      const prog = horHorasProg(p.id), tope = horTopeDe(p.id), a = (HOR.topeAut || {})[p.id], pasa = prog > tope + 0.01;
+      const form = HOR.topeForm === p.id ? `<div class="hor-acciones" style="margin-top:6px"><label class="pren-param" style="max-width:170px"><span>Hasta</span><input type="number" id="horTopeH" min="${Number(p.horas_max_semana) + 1}" max="60" step="1" value="${a ? Number(a.horas_max) : Math.max(42, Number(p.horas_max_semana) + 1)}"> h</label>
+          <input type="text" id="horTopeMot" maxlength="200" placeholder="Motivo (ej. cubre vacaciones de Grecia)" value="${a ? e(a.motivo) : ''}" style="flex:1;min-width:200px">
+          <button type="button" class="btn btn-primary btn-small" data-hor-tope-ok="${p.id}">Autorizar</button><button type="button" class="btn btn-ghost btn-small" data-hor-tope-x>Cancelar</button></div>` : '';
+      return `<li><b>${e(p.nombre)}</b>: <span style="${pasa ? 'color:var(--danger);font-weight:600' : ''}">${horNum(prog)} h de ${horNum(tope)} h</span>${a ? ` · RRHH autorizó hasta ${horNum(Number(a.horas_max))} h (${e(a.motivo)}${a.autorizado_por ? ', ' + e(a.autorizado_por) : ''})` : ` · tope ${horNum(Number(p.horas_max_semana))} h`}
+        ${puede && HOR.topeForm !== p.id ? ` <button type="button" class="btn btn-ghost btn-small" data-hor-tope="${p.id}">${a ? 'Cambiar' : 'Autorizar más horas'}</button>${a ? ` <button type="button" class="btn btn-ghost btn-small" data-hor-tope-quitar="${a.id}">Quitar autorización</button>` : ''}` : ''}${form}</li>`; }).join('')}</ul>
+    <span class="field-help">No se les pueden programar más horas que su tope. Solo Recursos humanos autoriza más, y solo para esta semana.</span></div></div>`;
+}
+document.getElementById('horSemana').addEventListener('click', async e => {
+  if(HOR.sub !== 'semana') return;
+  const abrir = e.target.closest('[data-hor-tope]'), ok = e.target.closest('[data-hor-tope-ok]'), quitar = e.target.closest('[data-hor-tope-quitar]');
+  if(abrir){ HOR.topeForm = abrir.dataset.horTope; horPintarSemana(); document.getElementById('horTopeMot')?.focus(); return; }
+  if(e.target.closest('[data-hor-tope-x]')){ HOR.topeForm = null; horPintarSemana(); return; }
+  if(ok){
+    const pid = ok.dataset.horTopeOk, p = HOR.personal.find(x => x.id === pid); if(!p) return;
+    const h = Math.round(Number(document.getElementById('horTopeH').value)), mot = document.getElementById('horTopeMot').value.trim();
+    if(!(h > Number(p.horas_max_semana) && h <= 60)){ showToast(`Escribe más de ${horNum(Number(p.horas_max_semana))} h y máximo 60`, 'warn'); return; }
+    if(mot.length < 5){ showToast('Escribe el motivo de la autorización', 'warn'); return; }
+    ok.disabled = true;
+    const { error } = await supa.from('horario_tope_autorizaciones').upsert({ personal_id: pid, area_id: HOR.areaId, lunes: horIso(HOR.lunes), horas_max: h, motivo: mot }, { onConflict: 'personal_id,lunes' });
+    if(error){ ok.disabled = false; showToast('No se pudo autorizar: ' + (/horario_tope_autorizaciones/.test(error.message) ? 'falta correr sql/horarios_tope_autorizaciones.sql' : error.message), 'danger'); return; }
+    HOR.topeForm = null; showToast(`${p.nombre}: autorizado hasta ${h} h esta semana`, 'ok'); horCargarSemana(); return;
+  }
+  if(quitar){
+    const { error } = await supa.from('horario_tope_autorizaciones').delete().eq('id', quitar.dataset.horTopeQuitar);
+    if(error){ showToast('No se pudo quitar: ' + error.message, 'danger'); return; }
+    showToast('Autorización quitada: vuelve el tope normal', 'ok'); horCargarSemana(); return;
+  }
+});
 // Novedades cargadas después de publicar + huecos de cobertura que dejan; botón para avisar al grupo.
 function horCambiosNov(){
   const s = HOR.semana;
@@ -7128,12 +7202,13 @@ async function horCrearSemana(copiar){
       filas.push({ semana_id: sem.id, personal_id: p.id, dia: fd, tipo: 'descanso', horas: 0 });
     }
   }));
+  const recorte = horRecortarTope(filas); filas = recorte.filas;
   if(filas.length){
     const { error: e1 } = await supa.from('horario_asignaciones').insert(filas.map(x => ({ semana_id: x.semana_id, ...horFilaCompleta(x) })));
     if(e1) showToast('La semana se creó, pero no se pudieron copiar los turnos: ' + e1.message, 'danger');
   }
   if(tareas.length) await supa.from('horario_tarea_asignaciones').insert(tareas);
-  showToast(copiar ? 'Semana copiada como borrador' : 'Semana creada con los descansos fijos', 'ok');
+  showToast((copiar ? 'Semana copiada como borrador' : 'Semana creada con los descansos fijos') + (recorte.recortados.length ? '. Se quitaron turnos por el tope de horas a: ' + recorte.recortados.join(', ') : ''), recorte.recortados.length ? 'warn' : 'ok');
   horCargarSemana();
 }
 
@@ -7171,6 +7246,7 @@ async function horProponerSemana(){
   const libres = [1,2,3,4,5,6,7].filter(d => !horBloqueado(d));
   if(!libres.length){ showToast('Toda esta semana está en una quincena cerrada', 'warn'); horCargarSemana(); return; }
   prop.filas = prop.filas.filter(x => libres.includes(x.dia) && !horMarcado(x.personal_id, x.dia)); prop.tareas = prop.tareas.filter(x => libres.includes(x.dia));
+  const recorteProp = horRecortarTope(prop.filas); prop.filas = recorteProp.filas;
   const conMarca = libres.filter(d => HOR.personal.some(p => horMarcado(p.id, d)));
   const sinMarca = libres.filter(d => !conMarca.includes(d));
   let del1 = sinMarca.length ? await supa.from('horario_asignaciones').delete().eq('semana_id', sem.id).in('dia', sinMarca) : { error: null };
@@ -7201,7 +7277,7 @@ async function horProponerSemana(){
   const horas = horPersonasSemana().filter(p => p.activo && horHoras(p.id) > horJornada());
   HOR.propuesta = {
     notas: prop.notas,
-    riesgos: prop.riesgos.concat(cobertura.map(t => t + prop.sugerencias(t)),
+    riesgos: prop.riesgos.concat(recorteProp.recortados.length ? [`Por su tope de horas quedaron casillas vacías a: ${recorteProp.recortados.join(', ')}. Para darles más horas, RRHH debe autorizarlo en el recuadro "Tope de horas".`] : [], cobertura.map(t => t + prop.sugerencias(t)),
       horas.length ? [`${horas.length} persona${horas.length > 1 ? 's quedan' : ' queda'} sobre ${horNum(horJornada())} h (${horas.map(p => horCorto(p) + ' ' + horNum(horHoras(p.id))).join(', ')}). Para bajarlo, acorta turnos los días de menos movimiento.`] : []),
   };
   horPintarSemana();
