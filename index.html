@@ -8973,15 +8973,18 @@ function prenColillaHtml(r, L, emp, per){
   const NOVC = { incapacidad: 'Incap.', vacaciones: 'Vacac.', permiso: 'Permiso', luto: 'Luto', suspension: 'Susp.', calamidad: 'Calam.', compensatorio: 'Comp.', maternidad: 'Licencia', paternidad: 'Licencia', vacante: 'Sin contr.' };
   const DSEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   const dias = (r.det || []).map(x => {
-    const t = x.tipo, nv = x.x && x.x.nov, cod = t === 'turno' ? ((x.x.a && x.x.a.codigo) || 'Turno') : t === 'desc' ? 'Descanso' : t === 'nov' ? (NOVC[nv && nv.tipo] || 'Novedad') + (nv && nv.tipo === 'permiso' && nv.remunerado === false ? ' s/p' : '')
+    const t = x.tipo, nv = x.x && x.x.nov, cod = t === 'turno' ? ((x.x.a && x.x.a.codigo) || 'Turno') : t === 'desc' ? 'Desc.' : t === 'nov' ? (NOVC[nv && nv.tipo] || 'Novedad') + (nv && nv.tipo === 'permiso' && nv.remunerado === false ? ' s/p' : '')
       : t === 'falta' ? 'Faltó' : x.sc ? 'Sin contr.' : x.fest ? 'Festivo' : '—';
     const cls = t === 'turno' ? 'tr' : t === 'desc' ? 'ds' : t === 'nov' ? 'nv' : t === 'falta' ? 'fl' : 'vc';
     const dt = new Date(x.iso + 'T12:00:00');
     return `<div class="dia ${cls}${x.fest ? ' fe' : ''}${x.iso.slice(8) === '31' ? ' d31' : ''}" title="${escapeHtml(x.iso + ' · ' + cod)}"><span>${DSEM[dt.getDay()]}</span><b>${+x.iso.slice(8)}</b><em>${escapeHtml(cod)}</em><u>${x.min ? hn(x.min / 60) + ' h' : ''}${x.extra ? ` <s>+${hn(x.extra / 60)}</s>` : ''}</u></div>`;
   }).join('');
   // ---- De dónde sale tu pago ----
-  const devOtros = L.devengado - totH - L.auxilio, partes = [['Horas y días pagados', totH, 'p1'], ['Auxilio', L.auxilio, 'p2'], ['Otros pagos', devOtros, 'p3']].filter(p => p[1] > 0.5);
-  const pct = v => (v / Math.max(1, L.devengado) * 100).toFixed(1);
+  // Con los valores ya redondeados de las tablas, para que la barra diga lo mismo que las filas.
+  const auxR = otros.filter(o => o.n === 'Auxilio de transporte').reduce((t, o) => t + o.v, 0);
+  const otrosPos = otros.filter(o => o.v > 0 && o.n !== 'Auxilio de transporte').reduce((t, o) => t + o.v, 0), descR = -otros.filter(o => o.v < 0).reduce((t, o) => t + o.v, 0);
+  const partes = [['Horas y días pagados', totH, 'p1'], ['Auxilio', auxR, 'p2'], ['Otros pagos', otrosPos, 'p3']].filter(p => p[1] > 0), devR = totH + auxR + otrosPos;
+  const pct = v => (v / Math.max(1, devR) * 100).toFixed(1);
   const extras = ['hed', 'hen', 'hedf', 'henf'].reduce((t, k) => t + (r.min[k] || 0), 0);
   const nov = [r.incap && `${r.incap} d de incapacidad`, r.vac && `${r.vac} d de vacaciones`, r.permR && `${r.permR} d de permiso pagado`, r.permN && `${r.permN} d de permiso sin pago`,
     r.calam && `${r.calam} d de calamidad`, r.comp && `${r.comp} d compensatorio`, r.mat && `${r.mat} d de licencia de maternidad`, r.pat && `${r.pat} d de licencia de paternidad`, r.luto && `${r.luto} d de licencia de luto`, L.h31 > 0 && `el 31 se pagan solo recargos y extras (mes de 30 días)`, L.completar > 0 && `se completan ${L.completar} d de febrero para llegar a 15`, r.susp && `${r.susp} d de suspensión`, r.falta && `${r.falta} falta${r.falta > 1 ? 's' : ''}`, r.vacante && `${r.vacante} d sin contrato`].filter(Boolean);
@@ -8993,7 +8996,7 @@ function prenColillaHtml(r, L, emp, per){
       <div class="recibes"><span>Total a pagar</span><b>${$(L.neto)}</b></div></div>
     <div class="resumen">${dato('Días trabajados', horNum(r.dias))}${dato('Horas laboradas', hn(r.min.h / 60) + ' h')}${fijo ? dato('Días de salario', horNum(L.diasBas)) : dato('Horas extra', hn(extras / 60) + ' h')}${dato('Valor de tu hora', $(hora))}${dato('Salario', $(L.sal))}</div>
     <div class="pago"><div class="bar">${partes.map(([n, v, c]) => `<i class="${c}" style="width:${pct(v)}%" title="${n}: ${$(v)}"></i>`).join('')}</div>
-      <div class="ley">${partes.map(([n, v, c]) => `<span><i class="${c}"></i>${n} <b>${$(v)}</b></span>`).join('')}<span><i class="p4"></i>Descuentos <b>−${$(L.deducido)}</b></span></div></div>
+      <div class="ley">${partes.map(([n, v, c]) => `<span><i class="${c}"></i>${n} <b>${$(v)}</b></span>`).join('')}${descR ? `<span><i class="p4"></i>Descuentos <b>−${$(descR)}</b></span>` : ''}</div></div>
     ${dias ? `<h3>Tus días</h3><div class="dias">${dias}</div>` : ''}
     ${nov.length ? `<p class="nov">Novedades: ${nov.join(' · ')}.</p>` : ''}
     <h3>Relación de horas <small class="tip">toca una fila para ver cómo se calcula</small></h3>
@@ -9163,7 +9166,7 @@ function prenRender(){
   const extras = tot('hed') + tot('hen') + tot('hedf') + tot('henf'), noct = tot('rn') + tot('dfn') + tot('hen') + tot('henf'), domf = tot('dfd') + tot('dfn') + tot('hedf') + tot('henf');
   html += `<div class="pren-totales">
     <div class="pren-tot"><span class="field-label">Horas trabajadas</span><b>${h2(tot('h'))}</b><small>${res.filter(r => r.min.h).length} personas</small></div>
-    <div class="pren-tot"><span class="field-label">Horas extra</span><b>${h2(extras)}</b><small>${'más de ' + horNum(horJornada()) + ' h en la semana' + (prenReglas(PREN.datos) === 1 ? '' : ' (descansos cuentan ' + horNum(horJornada() / 6) + ' h)')}</small></div>
+    <div class="pren-tot"><span class="field-label">Horas extra</span><b>${h2(extras)}</b><small>${'más de ' + horNum(horJornada()) + ' h en la semana' + (prenReglas(PREN.datos) === 1 ? '' : ' trabajadas (festivos y novedades pagadas cuentan ' + horNum(horJornada() / 6) + ' h; el descanso no)')}</small></div>
     <div class="pren-tot"><span class="field-label">Horas nocturnas</span><b>${h2(noct)}</b><small>${horHoraCorta((HOR.cfg && HOR.cfg.nocturno_desde) || '19:00')} a ${horHoraCorta((HOR.cfg && HOR.cfg.nocturno_hasta) || '06:00')}</small></div>
     <div class="pren-tot"><span class="field-label">Dominicales y festivas</span><b>${h2(domf)}</b><small>${prenPct('recargo_dominical', 0) > 0 ? 'domingos y festivos' : 'solo festivos (domingo ordinario)'}</small></div>
     ${PREN.pesos ? `<div class="pren-tot pesos"><span class="field-label">Recargos y extras</span><b>${prenPesos(res.reduce((s, r) => s + r.valor, 0))}</b><small>aparte del salario básico</small></div>
@@ -9318,7 +9321,7 @@ function prenParametrosHtml(){
       <tr><td>Festivo diurna / nocturna</td><td class="num">+${horNum(pFes)} % / +${horNum(pFes + pRn)} %</td></tr>
       <tr><td>Extra en festivo diurna / nocturna</td><td class="num">${horNum(100 + pHed + pFes)} % / ${horNum(100 + pHen + pFes)} %</td></tr>
     </tbody></table>
-    <p class="field-help">Horas extra: las que pasen de ${horNum(horJornada())} h en la semana (lunes a domingo; se cambia en Configuración → Jornada máxima). Cada día de descanso, festivo o novedad pagada sin trabajar suma ${horNum(horJornada() / 6)} h a la semana; la licencia no remunerada no suma. Cada hora se cuenta una sola vez. Incapacidad general: días 1 y 2 al 100 % (empresa), 3 a 90 al ${horNum(prenPct('incapacidad_pct', 66.67))} % y 91 a 180 al 50 % (EPS), 181 a 540 al 50 % (fondo de pensiones), nunca menos del mínimo diario; laboral al 100 % (ARL). El compensatorio se paga como día normal, sin auxilio de transporte. Vacaciones: cada día vale el promedio diario de todo lo devengado en los últimos 12 meses (o el tiempo trabajado, si es menos), sin auxilio de transporte; nunca menos que salario ÷ 30. Las quincenas cerradas conservan las reglas con que se cerraron. El horario nocturno se cambia en Configuración → Reglas.</p>
+    <p class="field-help">Horas extra: las que pasen de ${horNum(horJornada())} h en la semana (lunes a domingo; se cambia en Configuración → Jornada máxima). Cada festivo o novedad pagada sin trabajar suma ${horNum(horJornada() / 6)} h a la semana; el descanso no suma (se paga igual con sus ${horNum(horJornada() / 6)} h) ni la licencia no remunerada. Mes de 30 días: del 31 trabajado solo se pagan recargos y extras, y en febrero se completan los días que faltan para 15. Cada hora se cuenta una sola vez. Incapacidad general: días 1 y 2 al 100 % (empresa), 3 a 90 al ${horNum(prenPct('incapacidad_pct', 66.67))} % y 91 a 180 al 50 % (EPS), 181 a 540 al 50 % (fondo de pensiones), nunca menos del mínimo diario; laboral al 100 % (ARL). El compensatorio se paga como día normal, sin auxilio de transporte. Vacaciones: cada día vale el promedio diario de todo lo devengado en los últimos 12 meses (o el tiempo trabajado, si es menos), sin auxilio de transporte; nunca menos que salario ÷ 30. Las quincenas cerradas conservan las reglas con que se cerraron. El horario nocturno se cambia en Configuración → Reglas.</p>
   </div></details>`;
 }
 
