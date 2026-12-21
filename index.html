@@ -6747,10 +6747,13 @@ function horValidar(){
       if(!desc.length && !conNovedad && [1,2,3,4,5,6,7].every(d => HOR.asig[p.id + '|' + d])){
         marcar(p.id + '|1', 'err');
         err.push({ k: p.id + '|1', t: `${p.nombre} no tiene ningún día de descanso esta semana.` });
-      } else if(desc.length > 1) warn.push({ k: p.id + '|' + desc[1], t: `${p.nombre} descansa ${desc.length} días (${diasTxt(desc)}).` });
+      } else if(desc.length > 1 && !(Number(p.horas_max_semana) < jornada)) warn.push({ k: p.id + '|' + desc[1], t: `${p.nombre} descansa ${desc.length} días (${diasTxt(desc)}).` });
     }
     const h = horHoras(p.id);
     horas[p.id] = h > jornada ? 'warn' : 'ok';
+    // Tope propio de horas a la semana (ej. sabatinos: 36 h; sql/horarios_tope_horas_persona.sql).
+    const tope = Number(p.horas_max_semana) || 0;
+    if(tope && h > tope) err.push({ k: p.id + '|h', t: `${p.nombre} suma ${horNum(h)} h y su tope es de ${horNum(tope)} h a la semana.` });
     if(h > jornada + HOR_EXTRA_MAX) warn.push({ k: p.id + '|h', t: `${p.nombre} suma ${horNum(h)} h: pasa también el tope de ${HOR_EXTRA_MAX} h extra a la semana.` });
   }
   if(vacias.length) warn.push({ k: vacias[0], t: vacias.length === 1 ? 'Hay 1 casilla sin turno.' : `Hay ${vacias.length} casillas sin turno.` });
@@ -10267,6 +10270,7 @@ function horPintarConfig(){
         ${inp('horario_personal', p.id, 'nombre', p.nombre, 'Nombre')}
         <label><span class="field-label">Estación</span><select data-hc="horario_personal|${p.id}|estacion_id"><option value="">Sin estación</option>${HOR.estaciones.map(e => `<option value="${e.id}"${e.id === p.estacion_id ? ' selected' : ''}>${escapeHtml(e.nombre)}</option>`).join('')}</select></label>
         ${inp('horario_personal', p.id, 'cargo', p.cargo, 'Cargo')}
+        ${inp('horario_personal', p.id, 'horas_max_semana', p.horas_max_semana, 'Máx. horas semana', 'number', ' min="1" max="60" step="1" placeholder="' + horNum(horJornada()) + '" title="Tope de horas a la semana de esta persona (ej. sabatinos 36). Vacío = la jornada del área." style="max-width:110px"')}
         <label><span class="field-label">Descanso fijo</span><select data-hc="horario_personal|${p.id}|descanso_dia"><option value="">Ninguno</option>${HOR_DIAS.map((d, i) => `<option value="${i + 1}"${i + 1 === p.descanso_dia ? ' selected' : ''}>${d}</option>`).join('')}</select></label>
         <label title="Con su usuario le llega un mensaje en el chat cuando le cambian el turno"><span class="field-label">Usuario en la app</span><select data-hc="horario_personal|${p.id}|user_id"><option value="">Sin usuario</option>${(HOR.usuarios || []).concat(p.user_id && !(HOR.usuarios || []).some(u => u.id === p.user_id) ? [{ id: p.user_id, nombre: 'Usuario enlazado' }] : []).map(u => `<option value="${u.id}"${u.id === p.user_id ? ' selected' : ''}>${escapeHtml(u.nombre)}</option>`).join('')}</select></label>
         ${cb('horario_personal', p.id, 'es_produccion', p.es_produccion, 'Producción')}
@@ -10338,6 +10342,7 @@ document.getElementById('horConfig').addEventListener('change', async e => {
   const [tabla, id, campo] = el.dataset.hc.split('|');
   let val;
   if(el.type === 'checkbox') val = el.checked;
+  else if(el.type === 'number' && campo === 'horas_max_semana' && String(el.value).trim() === '') val = null;
   else if(el.type === 'number'){
     val = Number(String(el.value).replace(',', '.'));
     if(!(val > 0) && !((campo === 'tolerancia_min' || campo === 'cierre_minimo') && val === 0)){ showToast('Escribe un número mayor que cero', 'warn'); horPintarConfig(); return; }
