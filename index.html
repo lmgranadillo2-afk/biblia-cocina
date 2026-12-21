@@ -8239,14 +8239,16 @@ function propCalcular(p, horas, marcas, cobros){
   const filas = horas.map(h => {
     const fm = fuera.get(h.id), info = [];
     const celdas = dias.map(iso => {
-      const base = h.dias[iso] || 0, m = pierde.get(h.id + '|' + iso);
+      const antes = !!(h.ingreso && iso < h.ingreso && h.dias[iso]), base = antes ? 0 : h.dias[iso] || 0, m = pierde.get(h.id + '|' + iso);
       const nuevo = !!(h.ingreso && nIng && iso >= h.ingreso && iso < prenSumarDias(h.ingreso, nIng));
       if(m) info.push(propDiaTxt(iso) + ': ' + (m.motivo || 'pierde la propina'));
-      return { iso, base, v: fm || m ? 0 : nuevo ? base / 2 : base, pierde: !!m, nuevo, tipo: (h.tipo || {})[iso] || '' };
+      return { iso, base, v: fm || m ? 0 : nuevo ? base / 2 : base, pierde: !!m, nuevo, antes, tipo: antes ? 'ANTES' : (h.tipo || {})[iso] || '' };
     });
+    if(celdas.some(c => c.antes)) info.push('No cuentan los días antes de su ingreso (' + fmtFecha(h.ingreso) + ')');
+    if(h.visita) info.push('De ' + h.visita + ': cuentan solo los días que trabajó aquí');
     if(celdas.some(c => c.nuevo && c.base)) info.unshift('50 % por ingreso (' + nIng + ' días)');
     if(fm) info.unshift('No participa: ' + (fm.motivo || 'sin motivo'));
-    return { id: h.id, nombre: h.nombre, area: h.area, excel: !!h.excel, celdas, fuera: !!fm, nuevo: celdas.some(c => c.nuevo && c.base), info, th: celdas.reduce((t, c) => t + c.v, 0) };
+    return { id: h.id, nombre: h.nombre, area: h.area, excel: !!h.excel, visita: h.visita || '', celdas, fuera: !!fm, nuevo: celdas.some(c => c.nuevo && c.base), info, th: celdas.reduce((t, c) => t + c.v, 0) };
   });
   (p.horas_fijas || []).forEach((f, i) => { const hd = Number(f.horas_dia) || 0;
     filas.push({ id: 'fija' + i, fija: true, nombre: f.nombre || 'Sin nombre', area: f.area || '', info: [hd + ' h fijas por día'],
@@ -8344,7 +8346,7 @@ async function horPintarPropinas(recargar){
     const txt = nov ? c.tipo : horNum(Math.round((c.pierde ? c.base : c.v) * 100) / 100);
     const cls = c.pierde ? 'pierde' : nov ? 'nov' : c.tipo === 'desc' ? 'desc' : c.v ? 'h' : 'cero';
     const st = cls === 'h' ? ` style="--i:${Math.min(70, Math.round(10 + c.v * 4.5))}%"${c.v > 11 ? ' data-fuerte' : ''}` : '';
-    const tit = c.pierde ? 'Pierde la propina de este día. Toca para devolvérsela.' : c.tipo === 'desc' ? 'Descanso: cuenta 7 h' : nov ? 'Novedad: no cuenta' : c.nuevo ? 'Ingreso nuevo: al 50 %' : 'Toca para quitarle la propina de este día';
+    const tit = c.pierde ? 'Pierde la propina de este día. Toca para devolvérsela.' : c.antes ? 'Antes de su fecha de ingreso: no cuenta' : c.tipo === 'CAJA' ? 'Día en caja o feria: cuenta 7 h' : c.tipo === 'desc' ? 'Descanso: cuenta 7 h' : nov ? 'Novedad: no cuenta' : c.nuevo ? 'Ingreso nuevo: al 50 %' : 'Toca para quitarle la propina de este día';
     const extra = c.nuevo && !c.pierde ? ' nuevo' : '';
     return abierto && !f.fija && !f.fuera ? `<td><button type="button" class="prop-c ${cls}${extra}"${st} data-prop-dia="${f.id}|${c.iso}" title="${tit}">${escapeHtml(txt)}</button></td>`
       : `<td><span class="prop-c ${cls}${extra}"${st} title="${tit}">${escapeHtml(txt)}</span></td>`;
@@ -9468,13 +9470,14 @@ async function propExcelLeer(files){
         if(det){
           usado = true; const c = det.col;
           const cNom = impCol(c, 'empleado', 'nombre'), cDoc = impCol(c, 'documento', 'cedula'), cFec = impCol(c, 'fecha'), cEnt = impCol(c, 'entrada'), cSal = impCol(c, 'salida'),
-            cTot = 'total' in c ? c.total : null, cNr = 'nr' in c ? c.nr : null, cZona = impCol(c, 'zona');
+            cTot = 'total' in c ? c.total : null, cNr = 'nr' in c ? c.nr : null, cZona = impCol(c, 'zona'), cSuc = impCol(c, 'sucursal', 'sede');
           for(let r = det.fila + 1; r <= ws.rowCount; r++){
             const v = ws.getRow(r).values || [], g = i => i == null ? '' : impValor(v[i]);
             const nombre = String(g(cNom)).trim(), doc = String(g(cDoc)).replace(/\D/g, ''), fecha = impFecha(g(cFec));
             if((!nombre && !doc) || !fecha) continue;
             const per = de(nombre, doc), d = per.dias[fecha] || (per.dias[fecha] = { h: 0, tipo: '' });
             const ent = impHora(g(cEnt)), sal = impHora(g(cSal)), tot = Number(g(cTot)), nr = Number(g(cNr)), zona = String(g(cZona) || '').trim();
+            if(cSuc != null && String(g(cSuc)).trim()) d.suc = String(g(cSuc)).trim();
             if(ent || sal){
               let h = cTot != null && String(g(cTot)).trim() !== '' && isFinite(tot) ? tot : 0;
               if(!h && ent && sal){ const [a, b] = [ent, sal].map(x => +x.slice(0, 2) * 60 + +x.slice(3)); h = ((b - a + 1440) % 1440) / 60; }
@@ -9482,6 +9485,7 @@ async function propExcelLeer(files){
             } else if(!d.trab){
               const z = impNorm(zona);
               if(/descanso|festivo/.test(z)){ d.h = nr > 0 ? nr : 7; d.tipo = 'desc'; }
+              else if(/caja|feria/.test(z)){ d.h = 7; d.tipo = 'CAJA'; } // Regla: día en caja o feria sin marcación = 7 h
               else if(z){ d.h = 0; d.tipo = zona.slice(0, 6).toUpperCase(); }
             }
             d.h = Math.round(d.h * 10000) / 10000;
@@ -9524,8 +9528,17 @@ function propExcelCasar(leido, horas, archivos){
     const c = libres.filter(x => !pareja.has(x) && ty.every(t => tok(x.nombre).includes(t)));
     if(c.length === 1){ pareja.set(c[0], y); usados.add(y.id); }
   });
+  // Sucursales de este punto: las que usan al menos 2 personas del punto en el Excel.
+  const usoSuc = {};
+  pareja.forEach((h, x) => new Set(Object.values(x.dias).map(d => d.suc).filter(Boolean)).forEach(sc => usoSuc[sc] = (usoSuc[sc] || 0) + 1));
+  const sucPunto = new Set(Object.keys(usoSuc).filter(sc => usoSuc[sc] >= 2));
+  out.sucursales = [...sucPunto]; out.cand = {};
   lista.forEach(x => {
     const h = pareja.get(x), isos = Object.keys(x.dias).sort();
+    if(!h && x.doc){ // Puede ser de otro punto: solo los días trabajados en una sucursal de este punto.
+      const aqui = isos.filter(iso => sucPunto.has(x.dias[iso].suc) && x.dias[iso].trab && x.dias[iso].h > 0);
+      if(aqui.length && aqui.length < isos.length) out.cand[x.doc] = { nombre: x.nombre, dias: Object.fromEntries(aqui.map(iso => [iso, x.dias[iso].h])), desde: aqui[0], hasta: aqui[aqui.length - 1] };
+    }
     if(!h){ out.sinApp.push(x.nombre + (x.doc ? ' (C.C. ' + x.doc + ')' : '')); return; }
     const o = out.personas[h.id] = { nombre: x.nombre, dias: {}, tipo: {}, desde: isos[0], hasta: isos[isos.length - 1] };
     isos.forEach(iso => { o.dias[iso] = x.dias[iso].h; o.tipo[iso] = x.dias[iso].tipo || ''; });
@@ -9541,7 +9554,8 @@ function propConExcel(horas, hx, p){
     const d = { ...h.dias }, t = { ...h.tipo };
     dias.forEach(iso => { if(iso >= x.desde && iso <= x.hasta){ d[iso] = x.dias[iso] || 0; t[iso] = x.tipo[iso] || ''; } });
     return { ...h, dias: d, tipo: t, excel: true };
-  });
+  }).concat(Object.entries(hx.visitas || {}).filter(([id]) => !horas.some(h => h.id === id)).map(([id, v]) =>
+    ({ id, nombre: v.nombre, doc: v.doc, area: 'De ' + v.punto, ingreso: null, dias: { ...v.dias }, tipo: {}, excel: true, visita: v.punto })));
 }
 async function propExcelSubir(p, files){
   if(!p || p.estado === 'cerrado' || !files.length) return;
@@ -9549,6 +9563,17 @@ async function propExcelSubir(p, files){
   let leido;
   try { leido = await propExcelLeer(files); } catch(err){ showToast('No se pudo leer el Excel: ' + err.message, 'danger'); return; }
   const hx = propExcelCasar(leido, PROP.horas || [], files.map(x => x.name));
+  hx.visitas = {};
+  const docs = Object.keys(hx.cand || {});
+  if(docs.length){
+    const { data: otros, error: oErr } = await supa.rpc('propina_personal_otro_punto', { p_location: p.location_id, p_docs: docs });
+    if(oErr) hx.avisos.push('No se pudo revisar si hay personas de otro punto: ' + oErr.message);
+    (otros || []).forEach(o => { const c = hx.cand[o.documento]; if(!c || hx.visitas[o.id]) return;
+      hx.visitas[o.id] = { ...c, doc: o.documento, punto: o.punto };
+      hx.sinApp = hx.sinApp.filter(n => !n.includes('(C.C. ' + o.documento + ')')); });
+  }
+  delete hx.cand;
+  const nVis = Object.keys(hx.visitas).length;
   const ids = Object.keys(hx.personas), dias = propDias(p);
   if(!ids.length){ showToast('Nadie del Excel coincide con el personal del punto' + (hx.sinApp.length ? ' (' + hx.sinApp.slice(0, 3).join(', ') + '...)' : ''), 'warn'); return; }
   const fuera = ids.filter(id => !dias.some(iso => iso >= hx.personas[id].desde && iso <= hx.personas[id].hasta)).length;
@@ -9560,6 +9585,7 @@ async function propExcelSubir(p, files){
   const sigue = (PROP.horas || []).filter(h => !hx.personas[h.id] && dias.some(iso => h.dias[iso])).map(h => h.nombre);
   const msg = 'Se usan las horas del Excel para ' + ids.length + ' persona' + (ids.length > 1 ? 's' : '') + ' del punto.'
     + (fuera ? '\n' + fuera + ' de ellas no tienen días dentro de este período.' : '')
+    + (nVis ? '\n\nDe otro punto que trabajaron aquí (solo esos días): ' + Object.values(hx.visitas).map(v => v.nombre + ' (' + v.punto + ', ' + horNum(Math.round(Object.values(v.dias).reduce((a, b) => a + b, 0) * 100) / 100) + ' h)').join(', ') + '.' : '')
     + (hx.sinApp.length ? '\n\nNo están en el punto (no se usan): ' + hx.sinApp.join(', ') + '.' : '')
     + (sigue.length ? '\n\nSiguen con las horas de la app: ' + sigue.join(', ') + '.' : '')
     + (hx.avisos.length ? '\n\n' + hx.avisos.join('\n') : '')
