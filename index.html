@@ -8114,7 +8114,7 @@ function prenCalcular(d, per){
     // Salario fijo (líderes de dirección y confianza): sin horas extra ni recargos; las horas se muestran igual.
     const vhMin = r.sal && !p.salario_fijo ? r.sal / horasMes / 60 : 0;
     for(const lunes of semanas){
-      let acum = 0, descUsado = 0;
+      let acum = 0;
       for(let dia = 1; dia <= 7; dia++){
         const iso = prenSumarDias(lunes, dia - 1), enPeriodo = iso >= d.desde && iso <= d.hasta;
         const x = prenDia(d, p, iso, lunes, dia);
@@ -8142,9 +8142,10 @@ function prenCalcular(d, per){
           if(enPeriodo && det.min){ r.dias++; if(x.prog && iso <= horHoy()) r.prog++; }
           if(enPeriodo && x.reg && x.reg.estado === 'tarde'){ r.tarde++; r.tardeMin += Number(x.reg.minutos_tarde) || 0; }
         }
-        // v2: el día pagado sin trabajar suma 7 h (42 ÷ 6) a la semana, en su lugar dentro de la semana
-        // (descanso: solo el primero de la semana, el descanso obligatorio; festivos y novedades pagadas, todos).
-        if(reglas !== 1 && ((x.tipo === 'desc' && !(descUsado++)) || (x.tipo === 'vacio' && d.festivos[iso])
+        // v2: el festivo sin turno y las novedades pagadas suman 7 h (42 ÷ 6) a la semana, en su lugar dentro de la semana.
+        // El descanso NO suma para las extras (decisión de Miguel, 21 dic 2026: si no, quien descansa el lunes hacía extras
+        // con las mismas horas que quien descansa el domingo); se sigue pagando con sus 7 h en el básico.
+        if(reglas !== 1 && ((x.tipo === 'vacio' && d.festivos[iso])
           || (x.tipo === 'nov' && x.nov.tipo !== 'vacante' && x.nov.tipo !== 'suspension' && !(x.nov.tipo === 'permiso' && x.nov.remunerado === false)))) acum += diaPagado;
         if(diaFest && x.tipo === 'turno') acum += diaPagado;
         if(!enPeriodo) continue;
