@@ -9510,16 +9510,26 @@ async function propExcelLeer(files){
 function propExcelCasar(leido, horas, archivos){
   const out = { archivos, por: (profile && (profile.name || profile.email)) || '', at: new Date().toISOString(), personas: {}, sinApp: [], avisos: leido.avisos };
   const tok = n => impNorm(n).split(' ').filter(Boolean);
-  for(const x of leido.personas.values()){
+  // Cada persona de la app recibe a UNA sola persona del Excel (el Excel puede traer toda la empresa: otro "Jesús" de otra sede no se suma).
+  // 1) cédula o nombre igual; 2) solo para quien quedó sin pareja: nombre de la app contenido en el del Excel, sin ambigüedad.
+  const lista = [...leido.personas.values()].filter(x => Object.keys(x.dias).length), usados = new Set(), pareja = new Map();
+  lista.forEach(x => {
     let h = x.doc && horas.find(y => String(y.doc || '').replace(/\D/g, '') === x.doc);
-    if(!h) h = horas.find(y => impNorm(y.nombre) === impNorm(x.nombre));
-    if(!h){ const tx = tok(x.nombre), c = horas.filter(y => { const ty = tok(y.nombre); return ty.length && ty.every(t => tx.includes(t)); }); if(c.length === 1) h = c[0]; }
-    const isos = Object.keys(x.dias).sort();
-    if(!h){ if(isos.length) out.sinApp.push(x.nombre + (x.doc ? ' (C.C. ' + x.doc + ')' : '')); continue; }
-    const o = out.personas[h.id] || (out.personas[h.id] = { nombre: x.nombre, dias: {}, tipo: {}, desde: isos[0], hasta: isos[isos.length - 1] });
-    isos.forEach(iso => { o.dias[iso] = (o.dias[iso] || 0) + x.dias[iso].h; o.tipo[iso] = x.dias[iso].tipo || ''; });
-    if(isos[0] < o.desde) o.desde = isos[0]; if(isos[isos.length - 1] > o.hasta) o.hasta = isos[isos.length - 1];
-  }
+    if(!h && !x.doc) h = horas.find(y => impNorm(y.nombre) === impNorm(x.nombre));
+    if(h && !usados.has(h.id)){ usados.add(h.id); pareja.set(x, h); }
+  });
+  const libres = lista.filter(x => !pareja.has(x) && !(x.doc && horas.some(y => String(y.doc || '').replace(/\D/g, '') === x.doc)));
+  horas.filter(y => !usados.has(y.id) && !String(y.doc || '').replace(/\D/g, '')).forEach(y => {
+    const ty = tok(y.nombre); if(!ty.length) return;
+    const c = libres.filter(x => !pareja.has(x) && ty.every(t => tok(x.nombre).includes(t)));
+    if(c.length === 1){ pareja.set(c[0], y); usados.add(y.id); }
+  });
+  lista.forEach(x => {
+    const h = pareja.get(x), isos = Object.keys(x.dias).sort();
+    if(!h){ out.sinApp.push(x.nombre + (x.doc ? ' (C.C. ' + x.doc + ')' : '')); return; }
+    const o = out.personas[h.id] = { nombre: x.nombre, dias: {}, tipo: {}, desde: isos[0], hasta: isos[isos.length - 1] };
+    isos.forEach(iso => { o.dias[iso] = x.dias[iso].h; o.tipo[iso] = x.dias[iso].tipo || ''; });
+  });
   return out;
 }
 // Horas del punto con las del Excel encima: en las fechas que trae el archivo para esa persona manda el Excel (si no trae el día, 0 h).
