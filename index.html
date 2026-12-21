@@ -3001,6 +3001,16 @@ button.prop-c{cursor:pointer;} button.prop-c:hover{outline:2px solid var(--borde
   <div class="modal-box" id="horRostroBox" role="dialog" aria-modal="true" aria-labelledby="horRostroTit" style="max-width:560px"></div>
 </div>
 
+<div class="modal-overlay" id="nomMinModal">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="nomMinTit">
+    <h3 id="nomMinTit"></h3>
+    <div class="modal-sub" id="nomMinTxt"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="nomMinCerrar" type="button">Después</button>
+      <button class="btn btn-accent" id="nomMinIr" type="button">Ir a cargarlo</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="horQuinModal">
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="horQuinTit">
     <h3 id="horQuinTit"></h3>
@@ -5197,6 +5207,7 @@ function enterArea(loc, area){
     ['tab-chat', 'tab-admin', 'tab-calculadora'].forEach(id => { document.getElementById(id).style.display = 'none'; });
     HOR.subPedida = 'prenomina';
     applyAreaModuleVisibility(['horarios']);
+    avisarMinimo();
     return;
   }
   if(esInformes()){
@@ -5230,6 +5241,7 @@ function enterArea(loc, area){
   avisarEventosSinEstado();
   avisarEventosProximos();
   avisarQuincena();
+  avisarMinimo();
   chatIniciar();
   if(new URLSearchParams(location.search).get('marcacion') === '1' && (area.modules || []).includes('horarios')) setTimeout(kioscoAbrir, 300);
 }
@@ -9040,9 +9052,9 @@ async function prenSubirMinimo(btn){
   const prev = await supa.rpc('nomina_subir_minimo', { p_desde: desde, p_aplicar: false });
   if(prev.error){ showToast('No se pudo revisar: ' + (/nomina_subir_minimo/.test(prev.error.message) ? 'falta correr sql/nomina_aprobacion_y_salarios.sql' : prev.error.message), 'danger'); return; }
   const lista = prev.data || [];
-  if(!lista.length){ showToast('Nadie gana exactamente el mínimo anterior (o ya tienen salario desde esa fecha)', 'info'); return; }
-  const txt = lista.map(x => `${x.punto} · ${x.area} · ${x.nombre}`).join('\n');
-  if(!confirm(`Subir a ${prenPesos(lista[0].salario_nuevo)} desde el ${desde} a estas ${lista.length} personas (hoy ganan ${prenPesos(lista[0].salario_actual)}):\n\n${txt}\n\n¿Continuar?`)) return;
+  if(!lista.length){ showToast('Nadie queda por debajo del mínimo nuevo: la subida ya se hizo sola al guardar el mínimo', 'ok'); return; }
+  const txt = lista.map(x => `${x.punto} · ${x.area} · ${x.nombre} (${prenPesos(x.salario_actual)})`).join('\n');
+  if(!confirm(`Subir a ${prenPesos(lista[0].salario_nuevo)} desde el ${desde} a estas ${lista.length} personas, que ganan menos que el mínimo nuevo:\n\n${txt}\n\n¿Continuar?`)) return;
   btn.disabled = true;
   const r = await supa.rpc('nomina_subir_minimo', { p_desde: desde, p_aplicar: true });
   if(r.error){ btn.disabled = false; showToast('No se pudo: ' + r.error.message, 'danger'); return; }
@@ -9099,7 +9111,7 @@ function prenValoresHtml(){
       ${filas.slice().reverse().map(v => `<tr><td>${escapeHtml(v.vigente_desde)}${v.vigente_desde > hoy ? ' <span class="badge info">próximo</span>' : ''}</td><td class="num">${$(v.smmlv)}</td><td class="num">${$(v.auxilio_transporte)}</td>
         <td>${puede && v.vigente_desde > hoy ? `<button type="button" class="btn btn-ghost btn-small" data-pren-val-borrar="${escapeHtml(v.vigente_desde)}">Quitar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4">Todavía no hay valores cargados (se usa $1.750.905 y $249.095).</td></tr>'}
     </tbody></table>
-    ${puede && filas.length > 1 ? `<button type="button" class="btn btn-secondary btn-small" data-pren-minimo="${escapeHtml(filas[filas.length - 1].vigente_desde)}" style="margin-top:6px">Subir al mínimo de ${escapeHtml(filas[filas.length - 1].vigente_desde.slice(0, 4))} a quienes ganan el mínimo anterior</button>` : ''}
+    ${puede && filas.length > 1 ? `<button type="button" class="btn btn-secondary btn-small" data-pren-minimo="${escapeHtml(filas[filas.length - 1].vigente_desde)}" style="margin-top:6px">Revisar que nadie quede por debajo del mínimo de ${escapeHtml(filas[filas.length - 1].vigente_desde.slice(0, 4))}</button>` : ''}
     ${puede ? `<div class="pren-params" style="margin-top:8px">
       <label class="pren-param"><span>Vigente desde</span><input type="date" id="prenValFecha" value="${new Date().getFullYear() + 1}-01-01"></label>
       <label class="pren-param"><span>Salario mínimo mensual</span><input type="number" id="prenValMin" min="0" step="1" inputmode="numeric"></label>
@@ -9417,7 +9429,10 @@ document.getElementById('horSemana').addEventListener('click', async e => {
     if(fecha <= horHoy() && !confirm('Esa fecha ya pasó: los valores se aplican a las quincenas abiertas desde el ' + fecha + '. Las cerradas no cambian. ¿Guardar?')) return;
     const { error } = await supa.from('nomina_valores_anio').upsert({ vigente_desde: fecha, smmlv: min, auxilio_transporte: aux, cargado_por: (profile && (profile.name || profile.email)) || '' }, { onConflict: 'vigente_desde' });
     if(error){ showToast('No se pudo guardar: ' + (/nomina_valores_anio/.test(error.message) ? 'falta correr sql/nomina_reglas_rrhh.sql' : error.message), 'danger'); return; }
-    showToast('Valores guardados: se aplican desde el ' + fecha, 'ok');
+    // La base sube sola al mínimo nuevo a quienes ganaban entre el mínimo anterior y el nuevo (sql/nomina_minimo_automatico.sql).
+    const fq = +fecha.slice(8) === 1 || +fecha.slice(8) === 16 ? fecha : +fecha.slice(8) < 16 ? fecha.slice(0, 8) + '16' : horIso(new Date(+fecha.slice(0, 4), +fecha.slice(5, 7), 1));
+    const sub = await supa.from('nomina_salarios').select('personal_id', { count: 'exact', head: true }).eq('vigente_desde', fq).eq('salario', min).like('cargado_por', '%(nuevo mínimo)%');
+    showToast('Valores guardados: se aplican desde el ' + fecha + (sub.count ? ` · ${sub.count} persona${sub.count > 1 ? 's subieron' : ' subió'} al mínimo nuevo desde el ${fq}` : ''), 'ok');
   }
   const v = await supa.from('nomina_valores_anio').select('*').order('vigente_desde');
   PREN.datos.valores = v.data || [];
@@ -9447,6 +9462,24 @@ document.getElementById('horSemana').addEventListener('click', async e => {
 
 // Avisos al abrir la app: al líder, cerrar la última quincena; al admin, que ya quedó cerrada (una vez por dispositivo).
 const HOR_AVISO_QUIN = new Set();
+// Aviso a RRHH y super admin (una vez al día por equipo): del 20 de diciembre al 31 de enero, si falta el salario mínimo
+// del año que empieza. Al guardarlo, la base sube sola a quienes ganan el mínimo (sql/nomina_minimo_automatico.sql).
+async function avisarMinimo(){
+  if(!(esRrhh() || (profile && profile.is_super_admin))) return;
+  const hoy = horHoy(), y = +hoy.slice(0, 4), mes = +hoy.slice(5, 7), dia = +hoy.slice(8);
+  const anio = mes === 12 && dia >= 20 ? y + 1 : mes === 1 ? y : null;
+  if(!anio) return;
+  const clave = 'junin-aviso-minimo-' + hoy;
+  if(localStorage.getItem(clave)) return;
+  const { data, error } = await supa.from('nomina_valores_anio').select('vigente_desde').gte('vigente_desde', anio + '-01-01').lte('vigente_desde', anio + '-12-31').limit(1);
+  if(error || (data || []).length) return;
+  localStorage.setItem(clave, '1');
+  document.getElementById('nomMinTit').textContent = 'Falta cargar el salario mínimo de ' + anio;
+  document.getElementById('nomMinTxt').textContent = `Cuando salga el decreto, cárgalo en Horarios → Pre-nómina → Parámetros (salario mínimo y auxilio de transporte, vigentes desde el 1 de enero de ${anio}). Al guardarlo, la app sube sola al mínimo nuevo a quienes ganan el mínimo, y el auxilio se aplica solo. Hazlo antes de aprobar la quincena del 1 al 15 de enero.`;
+  document.getElementById('nomMinIr').onclick = () => { cerrarAviso('nomMinModal'); HOR.subPedida = 'prenomina'; switchTab('horarios'); };
+  abrirAviso('nomMinModal');
+}
+document.getElementById('nomMinCerrar').addEventListener('click', () => cerrarAviso('nomMinModal'));
 async function avisarQuincena(){
   if(!currentArea || !(currentArea.modules || []).includes('horarios') || HOR_AVISO_QUIN.has(currentArea.id)) return;
   HOR_AVISO_QUIN.add(currentArea.id);
