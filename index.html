@@ -624,6 +624,11 @@ main .ev-table tr.ev-total td{background:var(--surface-2); font-weight:700; padd
 .pren-liq li.neto{border-bottom:0; font-size:16px; padding-top:8px;} .pren-liq li.neto b{color:var(--ok);}
 .pren-aj{display:grid; grid-template-columns:1fr; gap:6px;}
 .pren-sal input + input{margin-top:4px;}
+.pren-sal{flex-wrap:wrap;} .pren-sal > span .btn{margin-top:4px;}
+.ficha-box{max-width:760px; width:calc(100vw - 32px); max-height:88vh; overflow:auto;}
+.ficha-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px 14px; margin:10px 0;}
+.ficha-f{display:flex; flex-direction:column; gap:4px;} .ficha-f.ancho{grid-column:1 / -1;}
+.ficha-f input, .ficha-f select, .ficha-f textarea{width:100%;}
 .vin-resumen{display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:8px; margin-bottom:14px;}
 .vin-res{background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px; text-align:left; cursor:pointer; color:var(--text); font:inherit;}
 .vin-res b{display:block; font-size:24px; line-height:1.1;} .vin-res span{font-size:13px; color:var(--text-muted);}
@@ -3008,6 +3013,16 @@ button.prop-c{cursor:pointer;} button.prop-c:hover{outline:2px solid var(--borde
     <div class="modal-actions">
       <button class="btn btn-ghost" id="nomMinCerrar" type="button">Después</button>
       <button class="btn btn-accent" id="nomMinIr" type="button">Ir a cargarlo</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="fichaModal">
+  <div class="modal-box ficha-box" role="dialog" aria-modal="true" aria-labelledby="fichaTit">
+    <h3 id="fichaTit">Ficha</h3>
+    <div id="fichaCuerpo"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="fichaCerrar" type="button">Cerrar</button>
+      <button class="btn btn-primary" id="fichaGuardar" type="button">Guardar</button>
     </div>
   </div>
 </div>
@@ -7947,7 +7962,10 @@ async function prenCargar(per){
     if(!col.error){ aprobada = ap.data; fotoRes = (col.data || []).map(c => prenDeFoto(c.datos)).sort((x, y) => HOR.personal.findIndex(p => p.id === x.p.id) - HOR.personal.findIndex(p => p.id === y.p.id)); }
   }
   const novs = nov.data || [], incAntes = (incHist.data || []).filter(x => !novs.some(y => y.id === x.id));
-  return { lunes1, lunesN, semPorLunes, asigPor, regPor, cerrados, festivos, salarios, salHist, aprobada, fotoRes, nov: novs, incTodas: [...incAntes, ...novs.filter(x => x.tipo === 'incapacidad')], desde, hasta, cerrada: cerrada.error ? null : cerrada.data,
+  // Bonos mensuales no salariales con fecha (sql/rrhh_fichas_y_bonos.sql); sin la tabla, sin bonos.
+  const bon = await supa.from('nomina_bonos').select('*').eq('area_id', a).order('vigente_desde');
+  const bonHist = bon.error ? [] : (bon.data || []);
+  return { bonHist, lunes1, lunesN, semPorLunes, asigPor, regPor, cerrados, festivos, salarios, salHist, aprobada, fotoRes, nov: novs, incTodas: [...incAntes, ...novs.filter(x => x.tipo === 'incapacidad')], desde, hasta, cerrada: cerrada.error ? null : cerrada.data,
     cambios: cambios.error || !cerrada.data ? [] : (cambios.data || []).filter(c => c.at > cerrada.data.cerrado_at) };
 }
 
@@ -8788,9 +8806,11 @@ function prenLiquidar(r){
   const ibc = basico + ajMin + vac + incap + vLic + recargos + devSal;
   const salud = ibc * pSal, pension = ibc * pPen, fsp = sal >= 4 * smmlv ? ibc * 0.01 : 0;
   const otrasDed = ajDed.reduce((s, a) => s + Number(a.valor), 0);
-  const devengado = basico + ajMin + vac + incap + vLic + recargos + auxilio + devSal + devNo, deducido = salud + pension + fsp + otrasDed;
+  // Bono mensual no salarial (decisión de Miguel, 21 dic 2026): todos los bonos se pagan el día 5, con la quincena del 16 al fin de mes.
+  const qDesde = PREN.datos && PREN.datos.desde, bono = qDesde && qDesde.slice(8) === '16' ? Number((prenBonoEn(r.p.id, qDesde) || {}).bono) || 0 : 0;
+  const devengado = basico + ajMin + vac + incap + vLic + recargos + auxilio + devSal + devNo + bono, deducido = salud + pension + fsp + otrasDed;
   return { sal, vd, diasBas, porHoras, vh, hTrab, hPag, basico, vac, vacProm, vacDia: prom.dia, vacQuin: prom.quincenas, smmlv, aux, diasVac: r.vac, incap, incEmp, incEps, incArl, incFondo, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
-    devengado, deducido, neto: devengado - deducido, noPag, lic: vLic, diasMat: r.mat || 0, diasPat: r.pat || 0, diasLuto: luto, ajMin };
+    devengado, deducido, neto: devengado - deducido, noPag, lic: vLic, diasMat: r.mat || 0, diasPat: r.pat || 0, diasLuto: luto, ajMin, bono };
 }
 async function prenEmpresa(){
   if(PREN.empresa && PREN.empresa.area === HOR.areaId) return PREN.empresa;
@@ -8838,6 +8858,7 @@ function prenColillaHtml(r, L, emp, per){
       ${fila('Licencia de ' + [L.diasMat && 'maternidad', L.diasPat && 'paternidad'].filter(Boolean).join(' y '), (L.diasMat + L.diasPat) + ' d · la paga la EPS', horNum(L.diasMat + L.diasPat) + ' d × ' + $(L.vd), L.lic)}
       ${fila('Ajuste al salario mínimo', 'para completar el mínimo legal de la quincena', '', L.ajMin)}
       ${fila('Auxilio de transporte', 'por los días de la quincena', horNum(L.diasAux) + ' días', L.auxilio)}
+      ${fila('Bono del mes', 'pago no salarial: no suma para salud y pensión', '', L.bono)}
       ${L.ajDev.map(a => fila(escapeHtml(a.concepto), a.salarial ? '' : 'no suma para salud y pensión', '', Number(a.valor))).join('')}
       <tr class="tot"><td>Total que ganaste</td><td class="d"></td><td class="v">${$(L.devengado)}</td></tr>
     </tbody></table>
@@ -8941,7 +8962,7 @@ function prenLiquidacionHtml(r){
   const L = prenLiquidar(r), $ = prenPesos;
   const li = (n, v, menos) => v ? `<li><span>${n}</span><b>${menos ? '− ' : ''}${$(v)}</b></li>` : '';
   return `<div class="pren-liq"><div class="pren-liq-col"><b class="pren-liq-tit">Liquidación de la quincena</b><ul>
-      ${li('Básico · ' + (L.porHoras ? horNum(Math.round((L.hTrab + L.hPag) * 100) / 100) + ' h' : horNum(L.diasBas) + ' días'), L.basico)}${li('Vacaciones', L.vac)}${li('Incapacidad', L.incap)}${li('Licencia (EPS)', L.lic)}${li('Ajuste al salario mínimo', L.ajMin)}${li('Recargos y extras', L.recargos)}${li('Auxilio de transporte', L.auxilio)}
+      ${li('Básico · ' + (L.porHoras ? horNum(Math.round((L.hTrab + L.hPag) * 100) / 100) + ' h' : horNum(L.diasBas) + ' días'), L.basico)}${li('Vacaciones', L.vac)}${li('Incapacidad', L.incap)}${li('Licencia (EPS)', L.lic)}${li('Ajuste al salario mínimo', L.ajMin)}${li('Recargos y extras', L.recargos)}${li('Auxilio de transporte', L.auxilio)}${li('Bono del mes (no salarial)', L.bono)}
       ${L.ajDev.map(a => li(escapeHtml(a.concepto), Number(a.valor))).join('')}
       ${li('Salud', L.salud, 1)}${li('Pensión', L.pension, 1)}${li('Fondo de solidaridad', L.fsp, 1)}${L.ajDed.map(a => li(escapeHtml(a.concepto), Number(a.valor), 1)).join('')}
       <li class="neto"><span>Neto a pagar</span><b>${$(L.neto)}</b></li></ul>
@@ -9090,16 +9111,22 @@ function prenSalarioEn(pid, fecha){
   const filas = (PREN.datos.salHist || []).filter(x => x.personal_id === pid && x.vigente_desde <= fecha);
   return filas[filas.length - 1] || null;
 }
+function prenBonoEn(pid, fecha){
+  const filas = ((PREN.datos && PREN.datos.bonHist) || []).filter(x => x.personal_id === pid && x.vigente_desde <= fecha);
+  return filas[filas.length - 1] || null;
+}
 function prenSalariosHtml(res){
+  const veFicha = esRrhh() || !!(profile && profile.is_super_admin);
   const desde = PREN.salDesde && prenFechasSalario().includes(PREN.salDesde) ? PREN.salDesde : PREN.datos.desde;
   const fTxt = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
   return `<details class="pren-sec"${PREN.pesos ? ' open' : ''}><summary>Salarios <span class="badge neutral">Solo admin</span></summary><div class="pren-cuerpo">
-    <p class="field-help">Salario mensual básico de cada persona, con la fecha desde la que rige (solo el 1 o el 16). Cada quincena usa el vigente en su primer día; queda el historial. Solo lo ven los admin y Recursos humanos.</p>
+    <p class="field-help">Salario mensual básico, cédula y bono mensual de cada persona, con la fecha desde la que rige (solo el 1 o el 16). El bono es no salarial y se paga el día 5, con la quincena del 16 al fin de mes. Cada quincena usa el vigente en su primer día; queda el historial. Solo lo ven los admin y Recursos humanos.</p>
     <label class="pren-param" style="max-width:260px"><span>Cambios de salario vigentes desde</span><select id="prenSalDesde">${prenFechasSalario().map(f => `<option value="${f}"${f === desde ? ' selected' : ''}>${fTxt(f)}</option>`).join('')}</select></label>
     <div class="pren-salarios">${HOR.personal.filter(p => p.activo || (PREN.datos.salHist || []).some(x => x.personal_id === p.id)).map(p => {
       const v = prenSalarioEn(p.id, desde), hist = (PREN.datos.salHist || []).filter(x => x.personal_id === p.id);
       const titulo = hist.map(x => prenPesos(x.salario) + ' desde ' + fTxt(x.vigente_desde)).join(' · ');
-      return `<label class="pren-sal"><span>${escapeHtml(p.nombre)}<small class="field-help" style="display:block" title="${escapeHtml(titulo)}">${v ? 'desde ' + fTxt(v.vigente_desde) + (hist.length > 1 ? ' · ' + hist.length + ' cambios' : '') : 'sin salario'}</small></span><input type="number" min="0" step="1000" inputmode="numeric" data-pren-sal="${p.id}" value="${v ? v.salario : ''}" placeholder="Sin cargar" aria-label="Salario de ${escapeHtml(p.nombre)} desde ${fTxt(desde)}"><input type="text" inputmode="numeric" maxlength="15" data-pren-doc="${p.id}" value="${escapeHtml(p.documento || '')}" placeholder="Cédula" aria-label="Cédula de ${escapeHtml(p.nombre)}"></label>`; }).join('')}</div>
+      const b = prenBonoEn(p.id, desde);
+      return `<div class="pren-sal"><span>${escapeHtml(p.nombre)}<small class="field-help" style="display:block" title="${escapeHtml(titulo)}">${v ? 'desde ' + fTxt(v.vigente_desde) + (hist.length > 1 ? ' · ' + hist.length + ' cambios' : '') : 'sin salario'}</small>${veFicha ? `<button type="button" class="btn btn-ghost btn-small" data-pren-ficha="${p.id}">Ficha</button>` : ''}</span><input type="number" min="0" step="1000" inputmode="numeric" data-pren-sal="${p.id}" value="${v ? v.salario : ''}" placeholder="Sin cargar" aria-label="Salario de ${escapeHtml(p.nombre)} desde ${fTxt(desde)}"><input type="text" inputmode="numeric" maxlength="15" data-pren-doc="${p.id}" value="${escapeHtml(p.documento || '')}" placeholder="Cédula" aria-label="Cédula de ${escapeHtml(p.nombre)}"><input type="number" min="0" step="1000" inputmode="numeric" data-pren-bono="${p.id}" value="${b && Number(b.bono) ? b.bono : ''}" placeholder="Bono mensual" title="Bono mensual no salarial: se paga el día 5, con la quincena del 16 al fin de mes" aria-label="Bono mensual de ${escapeHtml(p.nombre)} desde ${fTxt(desde)}"></div>`; }).join('')}</div>
   </div></details>`;
 }
 function prenValoresHtml(){
@@ -9174,6 +9201,56 @@ function prenConfirmarSinCerrar(grupos){
 const prenPendientes = res => res.filter(r => r.prog > 0).map(r => ({ nombre: r.p.nombre, dias: r.prog }));
 const PREN_CAB_TODOS = () => ['Punto', 'Área', 'Persona', 'Estación', 'Cargo', 'Salario fijo', 'Días trabajados', ...PREN_CATS.map(c => c[2]), 'Días incapacidad', 'Días vacaciones', 'Días permiso remunerado', 'Días permiso no remunerado', 'Días calamidad', 'Días compensatorio', 'Días licencia maternidad o paternidad', 'Días licencia de luto', 'Días suspensión', 'Faltas', 'Llegadas tarde', 'Minutos tarde', 'Días sin cerrar', 'Quincena', 'Salario', 'Valor hora', 'Valor recargos y extras'];
 // Arma la pre-nómina de todas las áreas con Horarios de todos los puntos (la usan Pre-nómina e Informes).
+/* ---------- FICHA DE RRHH (sql/rrhh_fichas_y_bonos.sql) · solo Recursos humanos y super admin ---------- */
+const FICHA = { pid: null };
+const FICHA_CAMPOS = [
+  ['nombre_completo', 'Nombre completo', 'text'], ['tipo_documento', 'Tipo de documento', 'select', ['CC', 'PPT', 'CE', 'PEP', 'TI', 'PA']],
+  ['fecha_expedicion', 'Fecha de expedición', 'date'], ['lugar_expedicion', 'Lugar de expedición', 'text'],
+  ['fecha_nacimiento', 'Fecha de nacimiento', 'date'], ['genero', 'Género', 'select', ['Femenino', 'Masculino', 'Otro']],
+  ['rh', 'RH', 'select', ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-']], ['estado_civil', 'Estado civil', 'text'], ['hijos', 'Hijos', 'number'],
+  ['correo', 'Correo', 'email'], ['celular', 'Celular', 'tel'], ['direccion', 'Dirección', 'text'],
+  ['contacto_nombre', 'Contacto de emergencia', 'text'], ['contacto_celular', 'Celular del contacto', 'tel'],
+  ['eps', 'EPS', 'text'], ['fondo_pension', 'Fondo de pensión', 'text'], ['riesgo_arl', 'Riesgo ARL', 'text'],
+  ['banco', 'Banco', 'text'], ['cuenta_bancaria', 'Cuenta bancaria', 'text'], ['notas', 'Notas', 'textarea'],
+];
+async function fichaAbrir(pid){
+  const p = HOR.personal.find(x => x.id === pid); if(!p) return;
+  FICHA.pid = pid;
+  const box = document.getElementById('fichaCuerpo'), e = escapeHtml;
+  document.getElementById('fichaTit').textContent = 'Ficha de ' + p.nombre;
+  document.getElementById('fichaGuardar').disabled = true;
+  box.innerHTML = '<p class="field-help">Cargando…</p>';
+  document.getElementById('fichaModal').classList.add('open');
+  const { data, error } = await supa.from('rrhh_fichas').select('*').eq('personal_id', pid).maybeSingle();
+  if(FICHA.pid !== pid) return;
+  if(error){ box.innerHTML = `<p class="field-help">${/rrhh_fichas/.test(error.message) ? 'Falta correr sql/rrhh_fichas_y_bonos.sql en Supabase.' : e(error.message)}</p>`; return; }
+  const f = data || {};
+  box.innerHTML = `<p class="field-help">Cédula ${e(p.documento || '—')} · ${e(p.cargo || 'sin cargo')} · ingreso ${e(p.fecha_ingreso || 'sin fecha')}${f.actualizado_por ? ' · última edición: ' + e(f.actualizado_por) : ''}</p>
+    <div class="ficha-grid">${FICHA_CAMPOS.map(([k, lab, t, ops]) => {
+      const v = f[k] === null || f[k] === undefined ? '' : String(f[k]);
+      const inp = t === 'select' ? `<select data-ficha="${k}"><option value=""></option>${ops.concat(v && !ops.includes(v) ? [v] : []).map(o => `<option${o === v ? ' selected' : ''}>${e(o)}</option>`).join('')}</select>`
+        : t === 'textarea' ? `<textarea data-ficha="${k}" rows="2" maxlength="1000">${e(v)}</textarea>`
+        : `<input type="${t}" data-ficha="${k}" value="${e(v)}"${t === 'number' ? ' min="0" max="20" step="1"' : ' maxlength="200"'}>`;
+      return `<label class="ficha-f${t === 'textarea' ? ' ancho' : ''}"><span class="field-label">${lab}</span>${inp}</label>`; }).join('')}</div>
+    <p class="field-help">Solo la ven Recursos humanos y super admin. Son datos personales (Ley 1581): úsalos solo para la relación laboral.</p>`;
+  document.getElementById('fichaGuardar').disabled = false;
+}
+async function fichaGuardar(){
+  const pid = FICHA.pid; if(!pid) return;
+  const fila = { personal_id: pid };
+  FICHA_CAMPOS.forEach(([k, , t]) => { const el = document.querySelector(`#fichaCuerpo [data-ficha="${k}"]`); if(!el) return;
+    const v = el.value.trim(); fila[k] = v === '' ? null : t === 'number' ? Math.round(Number(v)) : v; });
+  if(fila.hijos !== null && !(fila.hijos >= 0 && fila.hijos <= 20)){ showToast('Hijos: escribe un número de 0 a 20', 'warn'); return; }
+  const btn = document.getElementById('fichaGuardar'); btn.disabled = true;
+  const { error } = await supa.from('rrhh_fichas').upsert(fila, { onConflict: 'personal_id' });
+  btn.disabled = false;
+  if(error){ showToast('No se pudo guardar: ' + error.message, 'danger'); return; }
+  showToast('Ficha guardada', 'ok');
+  fichaCerrar();
+}
+function fichaCerrar(){ FICHA.pid = null; document.getElementById('fichaModal').classList.remove('open'); }
+document.getElementById('fichaCerrar').addEventListener('click', fichaCerrar);
+document.getElementById('fichaGuardar').addEventListener('click', fichaGuardar);
 async function prenFilasTodos(per){
   const guardado = { areaId: HOR.areaId, cfg: HOR.cfg, estaciones: HOR.estaciones, personal: HOR.personal, turnos: HOR.turnos };
   const filas = [], grupos = [];
@@ -9258,6 +9335,7 @@ document.getElementById('horSemana').addEventListener('click', e => {
   if(e.target.closest('[data-pren-aprobar]')){ prenAprobar(e.target.closest('[data-pren-aprobar]')); return; }
   if(e.target.closest('[data-pren-anular]')){ prenAnular(); return; }
   if(e.target.closest('[data-pren-minimo]')){ prenSubirMinimo(e.target.closest('[data-pren-minimo]')); return; }
+  if(e.target.closest('[data-pren-ficha]')){ fichaAbrir(e.target.closest('[data-pren-ficha]').dataset.prenFicha); return; }
   const col = e.target.closest('[data-pren-colilla],[data-pren-colillas]');
   if(col){ prenColillas(col.dataset.prenColilla ? [col.dataset.prenColilla] : PREN.datos.res.map(r => r.p.id)); return; }
   const qa = e.target.closest('[data-pren-aj-borrar]');
@@ -9318,6 +9396,19 @@ document.getElementById('horSemana').addEventListener('change', async e => {
   if(e.target.id === 'prenSalDesde'){
     PREN.salDesde = e.target.value;
     const y = window.scrollY, abierto = [...document.querySelectorAll('.pren-sec')].map(d => d.open); prenRender(); document.querySelectorAll('.pren-sec').forEach((d, i) => { d.open = abierto[i]; }); window.scrollTo(0, y);
+    return;
+  }
+  const bono = e.target.dataset.prenBono;
+  if(bono){
+    const v = e.target.value === '' ? 0 : Math.round(Number(e.target.value));
+    if(!(v >= 0)){ showToast('Escribe el bono en pesos, sin puntos', 'warn'); return; }
+    const desde = document.getElementById('prenSalDesde') ? document.getElementById('prenSalDesde').value : PREN.datos.desde;
+    const res = await supa.rpc('nomina_bono_guardar', { p_personal: bono, p_bono: v, p_desde: desde });
+    if(res.error){ showToast('No se pudo guardar: ' + (/nomina_bono/.test(res.error.message) ? 'falta correr sql/rrhh_fichas_y_bonos.sql' : res.error.message), 'danger'); return; }
+    const h = await supa.from('nomina_bonos').select('*').eq('area_id', HOR.areaId).order('vigente_desde');
+    PREN.datos.bonHist = h.data || [];
+    showToast(v ? 'Bono guardado, vigente desde el ' + desde : 'Sin bono desde el ' + desde, 'ok');
+    { const y = window.scrollY, abierto = [...document.querySelectorAll('.pren-sec')].map(d => d.open); prenRender(); document.querySelectorAll('.pren-sec').forEach((d, i) => { d.open = abierto[i]; }); window.scrollTo(0, y); }
     return;
   }
   const doc = e.target.dataset.prenDoc;
