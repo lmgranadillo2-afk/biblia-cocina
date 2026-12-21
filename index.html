@@ -8089,7 +8089,7 @@ function prenAFoto(r){
       a: x.x.a ? { codigo: x.x.a.codigo || '', tramos: horTramosDe(x.x.a) } : null,
       reg: x.x.reg ? { estado: x.x.reg.estado, minutos_tarde: x.x.reg.minutos_tarde, nota: x.x.reg.nota || '' } : null,
       nov: x.x.nov ? { tipo: x.x.nov.tipo, remunerado: x.x.nov.remunerado, nota: x.x.nov.nota || '', origen: x.x.nov.origen || null, desde: x.x.nov.desde } : null } }));
-  const campos = ['reglas', 'dias', 'min', 'valor', 'incap', 'vac', 'permR', 'permN', 'calam', 'comp', 'mat', 'pat', 'luto', 'susp', 'vacante', 'falta', 'tarde', 'tardeMin', 'prog', 'descPag', 'sal'];
+  const campos = ['reglas', 'dias', 'min', 'valor', 'incap', 'vac', 'permR', 'permN', 'calam', 'comp', 'mat', 'pat', 'luto', 'susp', 'vacante', 'falta', 'tarde', 'tardeMin', 'prog', 'descPag', 'sal', 'min31', 'completar'];
   return { r: { ...Object.fromEntries(campos.map(k => [k, r[k]])), det,
       p: { id: p.id, nombre: p.nombre, documento: p.documento || '', cargo: p.cargo || '', salario_fijo: !!p.salario_fijo, estacion_id: p.estacion_id || null, activo: p.activo } },
     L: { ...L, ajDev: L.ajDev.map(a => ({ concepto: a.concepto, valor: Number(a.valor), salarial: !!a.salarial, tipo: a.tipo })), ajDed: L.ajDed.map(a => ({ concepto: a.concepto, valor: Number(a.valor), tipo: a.tipo })) } };
@@ -8110,7 +8110,7 @@ function prenCalcular(d, per){
   const personas = HOR.personal.filter(p => p.activo || Object.keys(d.regPor).some(k => k.startsWith(p.id + '|')) || Object.keys(d.asigPor).some(k => k.split('|')[1] === p.id));
   return personas.map(p => {
     const r = { p, reglas, dias: 0, min: { h: 0, ord: 0, rn: 0, hed: 0, hen: 0, dfd: 0, dfn: 0, hedf: 0, henf: 0 }, valor: 0, det: [],
-      incap: 0, vac: 0, permR: 0, permN: 0, calam: 0, comp: 0, mat: 0, pat: 0, luto: 0, susp: 0, vacante: 0, falta: 0, tarde: 0, tardeMin: 0, prog: 0, descPag: 0, sal: d.salarios[p.id] };
+      incap: 0, vac: 0, permR: 0, permN: 0, calam: 0, comp: 0, mat: 0, pat: 0, luto: 0, susp: 0, vacante: 0, falta: 0, tarde: 0, tardeMin: 0, prog: 0, descPag: 0, sal: d.salarios[p.id], min31: { ord: 0, rn: 0, dfd: 0, dfn: 0 }, completar: 0 };
     // Salario fijo (líderes de dirección y confianza): sin horas extra ni recargos; las horas se muestran igual.
     const vhMin = r.sal && !p.salario_fijo ? r.sal / horasMes / 60 : 0;
     for(const lunes of semanas){
@@ -8135,6 +8135,8 @@ function prenCalcular(d, per){
               const pct = Math.max(fes ? pFes : 0, dom ? pDom : 0), especial = pct > 0;
               const k = extra ? (especial ? (noct ? 'henf' : 'hedf') : (noct ? 'hen' : 'hed')) : (especial ? (noct ? 'dfn' : 'dfd') : (noct ? 'rn' : 'ord'));
               r.min[k]++; r.min.h++; det.min++;
+              // Día 31 (mes comercial de 30, decisión de Miguel 21 dic 2026): sus horas no van al básico; solo se pagan recargos y extras.
+              if(!extra && isoM.slice(8) === '31') r.min31[k]++;
               if(extra) det.extra++; if(noct) det.noct++;
               r.valor += vhMin * (k === 'dfd' ? pct : k === 'dfn' ? pct + pRn : k === 'hedf' ? 1 + pHed + pct : k === 'henf' ? 1 + pHen + pct : factor[k]);
             }
@@ -8153,7 +8155,7 @@ function prenCalcular(d, per){
         // El día 31 no cuenta (mes comercial de 30). Si ese día trabajó, se paga lo trabajado.
         const sinContrato = x.tipo !== 'turno' && !(x.tipo === 'nov' && x.nov.tipo === 'vacante') && iso.slice(8) !== '31'
           && ((p.fecha_ingreso && iso < p.fecha_ingreso) || (p.fecha_retiro && iso > p.fecha_retiro));
-        if(sinContrato){ r.vacante++; r.det.push({ ...det, tipo: 'vacio' }); continue; }
+        if(sinContrato){ r.vacante++; r.det.push({ ...det, tipo: 'vacio', sc: true }); continue; }
         if(x.tipo === 'nov'){
           const t = x.nov.tipo;
           if(t === 'incapacidad') r.incap++; else if(t === 'vacaciones') r.vac++; else if(t === 'vacante') r.vacante++; else if(t === 'calamidad') r.calam++; else if(t === 'compensatorio') r.comp++;
@@ -8166,6 +8168,11 @@ function prenCalcular(d, per){
         r.det.push(det);
       }
     }
+    // Febrero (quincena del 16 al 28 o 29): con pago por horas se completan los días que faltan para 15, a 7 h cada uno
+    // (mes comercial, decisión de Miguel 21 dic 2026). No si el último día no tiene contrato o es una novedad.
+    const ult = r.det[r.det.length - 1];
+    if(reglas !== 1 && d.hasta.slice(5, 7) === '02' && d.desde.slice(8) === '16' && ult && !ult.sc && ult.tipo !== 'nov')
+      r.completar = Math.max(0, 15 - r.det.length);
     return r;
   }).filter(r => r.min.h || r.incap || r.vac || r.permR || r.permN || r.calam || r.comp || r.mat || r.pat || r.luto || r.susp || r.falta || r.p.activo);
 }
@@ -8871,7 +8878,8 @@ function prenLiquidar(r){
   // descanso, festivo sin turno, permiso remunerado, calamidad o compensatorio, al valor hora (salario ÷ 210), como el
   // sistema de nómina anterior. Salario fijo (dirección y confianza) y quincenas cerradas con reglas 1: 15 días fijos.
   const porHoras = r.reglas !== 1 && !r.p.salario_fijo, vh = sal / (prenPct('horas_mes', 210) || 210), hDia = horJornada() / 6;
-  const hTrab = (r.min.ord + r.min.rn + r.min.dfd + r.min.dfn) / 60, hPag = hDia * ((r.descPag || 0) + r.permR + r.calam + r.comp + luto);
+  const m31 = r.min31 || {}, h31 = ((m31.ord || 0) + (m31.rn || 0) + (m31.dfd || 0) + (m31.dfn || 0)) / 60;
+  const hTrab = (r.min.ord + r.min.rn + r.min.dfd + r.min.dfn) / 60 - h31, hPag = hDia * ((r.descPag || 0) + r.permR + r.calam + r.comp + luto + (r.completar || 0));
   const basico = porHoras ? vh * (hTrab + hPag) : vd * diasBas, vac = prom.dia * r.vac, vacProm = (prom.dia - vd) * r.vac, incap = vIncEmp + vIncEps + vIncArl + vIncFondo;
   const recargos = r.p.salario_fijo ? 0 : r.valor;
   // Piso del salario mínimo (decisión de Miguel, 17 dic 2026): con pago por horas el básico nunca baja de 15 días de mínimo,
@@ -8890,7 +8898,7 @@ function prenLiquidar(r){
   const qDesde = PREN.datos && PREN.datos.desde, bono = qDesde && qDesde.slice(8) === '16' ? Number((prenBonoEn(r.p.id, qDesde) || {}).bono) || 0 : 0;
   const devengado = basico + ajMin + vac + incap + vLic + recargos + auxilio + devSal + devNo + bono, deducido = salud + pension + fsp + otrasDed;
   return { sal, vd, diasBas, porHoras, vh, hTrab, hPag, basico, vac, vacProm, vacDia: prom.dia, vacQuin: prom.quincenas, smmlv, aux, diasVac: r.vac, incap, incEmp, incEps, incArl, incFondo, recargos, auxilio, diasAux, ajDev, ajDed, ibc, salud, pension, fsp,
-    devengado, deducido, neto: devengado - deducido, noPag, lic: vLic, diasMat: r.mat || 0, diasPat: r.pat || 0, diasLuto: luto, ajMin, bono };
+    devengado, deducido, neto: devengado - deducido, noPag, lic: vLic, diasMat: r.mat || 0, diasPat: r.pat || 0, diasLuto: luto, ajMin, bono, h31, completar: r.completar || 0 };
 }
 async function prenEmpresa(){
   if(PREN.empresa && PREN.empresa.area === HOR.areaId) return PREN.empresa;
@@ -8911,14 +8919,24 @@ function prenColillaHtml(r, L, emp, per){
     .concat([['hed', 'Horas extra de día', 'pasaste de ' + horNum(horJornada()) + ' h en la semana · ' + mas(pHed), 100 + pHed], ['hen', 'Horas extra de noche', mas(pHen), 100 + pHen],
       ['hedf', 'Horas extra en ' + fes + ', de día', mas(pHed + pE), 100 + pHed + pE], ['henf', 'Horas extra en ' + fes + ', de noche', mas(pHen + pE), 100 + pHen + pE]])
     .filter(([k]) => r.min[k]);
+  // Día 31: con pago por horas, sus horas no extra se pagan solo con el recargo (sin la hora normal).
+  const m31 = r.min31 || {};
+  if(L.porHoras && !r.p.salario_fijo){
+    horas.forEach(h => { if(m31[h[0]]) h.push(m31[h[0]]); });
+    [['rn', 'Recargo de noche del día 31', 'solo el recargo: el 31 no suma al básico', pRn], ['dfd', 'Recargo ' + fes + ' del día 31', 'solo el recargo', pE], ['dfn', 'Recargo ' + fes + ' de noche del día 31', 'solo el recargo', pE + pRn]]
+      .forEach(h => { if(m31[h[0]] && h[3] > 0) horas.push([...h, 0, m31[h[0]]]); });
+  }
   // El último tipo de hora absorbe el redondeo para que el total sea igual al de la pre-nómina.
   const vDesc = L.porHoras ? hora * L.hPag : 0;
   let resto = L.recargos + (L.porHoras ? L.basico - vDesc : 0);
-  const filasHoras = horas.map(([k, n, sub, pc], i) => { const v = i === horas.length - 1 ? resto : hora * r.min[k] / 60 * pc / 100; resto -= v;
-    return fila(n, sub, hh(r.min[k]) + ' h × ' + $(hora * pc / 100), v); }).join('');
+  // h[4] = minutos del 31 que se quitan de la fila normal; h[5] = minutos de una fila solo del 31.
+  const minDe = ([k, , , , menos31, solo31]) => solo31 != null ? solo31 : r.min[k] - (menos31 || 0);
+  const filasHoras = horas.filter(h => minDe(h) > 0).map((h, i, arr) => { const [k, n, sub, pc] = h, mm = minDe(h);
+    const v = i === arr.length - 1 ? resto : hora * mm / 60 * pc / 100; resto -= v;
+    return fila(n, sub, hh(mm) + ' h × ' + $(hora * pc / 100), v); }).join('');
   const extras = ['hed', 'hen', 'hedf', 'henf'].reduce((t, k) => t + (r.min[k] || 0), 0);
   const nov = [r.incap && `${r.incap} d de incapacidad`, r.vac && `${r.vac} d de vacaciones`, r.permR && `${r.permR} d de permiso pagado`, r.permN && `${r.permN} d de permiso sin pago`,
-    r.calam && `${r.calam} d de calamidad`, r.comp && `${r.comp} d compensatorio`, r.mat && `${r.mat} d de licencia de maternidad`, r.pat && `${r.pat} d de licencia de paternidad`, r.luto && `${r.luto} d de licencia de luto`, r.susp && `${r.susp} d de suspensión`, r.falta && `${r.falta} falta${r.falta > 1 ? 's' : ''}`, r.vacante && `${r.vacante} d sin contrato`].filter(Boolean);
+    r.calam && `${r.calam} d de calamidad`, r.comp && `${r.comp} d compensatorio`, r.mat && `${r.mat} d de licencia de maternidad`, r.pat && `${r.pat} d de licencia de paternidad`, r.luto && `${r.luto} d de licencia de luto`, L.h31 > 0 && `el 31 trabajaste ${horNum(Math.round(L.h31 * 100) / 100)} h: ese día se pagan solo recargos y extras (mes de 30 días)`, L.completar > 0 && `se completan ${L.completar} d de febrero para llegar a 15 (mes de 30 días)`, r.susp && `${r.susp} d de suspensión`, r.falta && `${r.falta} falta${r.falta > 1 ? 's' : ''}`, r.vacante && `${r.vacante} d sin contrato`].filter(Boolean);
   const dato = (n, v) => `<div><span>${n}</span><b>${v}</b></div>`;
   return `<section class="col">
     <header><div><b>${escapeHtml(emp.razon)}</b><small>NIT ${escapeHtml(emp.nit || '—')}${emp.dir ? ' · ' + escapeHtml(emp.dir) : ''}</small></div><div class="t"><b>Comprobante de pago</b><small>Quincena ${escapeHtml(prenTextoPeriodo(per))}</small></div></header>
