@@ -9552,6 +9552,11 @@ async function propExcelSubir(p, files){
   const ids = Object.keys(hx.personas), dias = propDias(p);
   if(!ids.length){ showToast('Nadie del Excel coincide con el personal del punto' + (hx.sinApp.length ? ' (' + hx.sinApp.slice(0, 3).join(', ') + '...)' : ''), 'warn'); return; }
   const fuera = ids.filter(id => !dias.some(iso => iso >= hx.personas[id].desde && iso <= hx.personas[id].hasta)).length;
+  if(fuera === ids.length){
+    const ini = ids.map(id => hx.personas[id].desde).sort()[0], fin = ids.map(id => hx.personas[id].hasta).sort().pop();
+    showToast('El Excel trae del ' + fmtFecha(ini) + ' al ' + fmtFecha(fin) + ' y este período es del ' + fmtFecha(p.desde) + ' al ' + fmtFecha(p.hasta) + '. Elige el período correcto y súbelo ahí.', 'danger');
+    return;
+  }
   const sigue = (PROP.horas || []).filter(h => !hx.personas[h.id] && dias.some(iso => h.dias[iso])).map(h => h.nombre);
   const msg = 'Se usan las horas del Excel para ' + ids.length + ' persona' + (ids.length > 1 ? 's' : '') + ' del punto.'
     + (fuera ? '\n' + fuera + ' de ellas no tienen días dentro de este período.' : '')
