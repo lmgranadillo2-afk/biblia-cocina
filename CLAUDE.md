@@ -111,6 +111,10 @@ Todas tienen RLS activo. Los helpers `public.is_admin()`, `public.is_super_admin
 - Cuando un cambio toca la base de datos, generar el script `.sql` como archivo aparte (nunca pedirle que ejecute SQL a mano dictado en el chat) y ser explícito sobre el ORDEN si hay más de un script.
 - El usuario no tiene backups automáticos (Supabase plan gratuito) — para cualquier operación destructiva (`DELETE`, `DROP`, reinicios), confirmar el alcance exacto por escrito antes de generar el script, y recordar que no hay forma de deshacerlo.
 
+## Pruebas automáticas (21 dic 2026)
+
+`tests/` (no se despliega, `.vercelignore`): `cd tests && npm test` corre en segundos los cálculos de `index.html` sin navegador (`cargar.js` lo carga en una caja aislada). `nomina.test.js` compara la quincena de prueba (PRUEBA Nómina 16–30 nov, datos inventados) contra `datos/nomina_prueba_16-30nov.json`; `propinas.test.js` cubre las reglas de propinas y la lectura del Excel. **Correrlas antes de subir cualquier cambio de nómina o propinas**; Chrome queda solo para pantallas. Si una regla cambia a propósito, regenerar el archivo de datos (ver `tests/README.md`).
+
 ## Mejoras pendientes / deuda técnica conocida
 
 - Sin migraciones versionadas — los cambios de esquema son scripts `.sql` sueltos corridos a mano. Si se pasa a un flujo más formal (Supabase CLI + migraciones), documentar el cambio.

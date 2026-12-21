@@ -1,0 +1,7 @@
+{
+  "name": "junin-pruebas",
+  "private": true,
+  "description": "Pruebas de cálculo de nómina y propinas (no se despliegan).",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "exceljs": "4.4.0" }
+}
