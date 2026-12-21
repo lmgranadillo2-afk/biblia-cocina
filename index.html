@@ -8908,71 +8908,108 @@ async function prenEmpresa(){
   return PREN.empresa;
 }
 function prenColillaHtml(r, L, emp, per){
-  // Colilla pensada para el personal: palabras simples, cada tipo de hora con su valor completo y un resumen arriba.
-  const $ = prenPesos, hh = m => horNum(Math.round(m / 60 * 100) / 100), hora = L.sal / (prenPct('horas_mes', 210) || 210);
+  // Colilla (decisiones de Miguel 21 dic 2026): mismo orden del sistema anterior ("Relación de horas" y "Otros conceptos"),
+  // solo con los conceptos que aplican en la quincena, con barras, los días y el "cómo se calcula" al tocar cada fila.
+  const $ = prenPesos, hn = h => horNum(Math.round(h * 100) / 100), hora = L.sal / (prenPct('horas_mes', 210) || 210);
   const pRn = prenPct('recargo_nocturno', 35), pFes = prenPct('recargo_festivo', 90), pDom = prenPct('recargo_dominical', 0), pHed = prenPct('extra_diurna', 25), pHen = prenPct('extra_nocturna', 75);
   const pE = Math.max(pFes, pDom), fes = pDom > 0 ? 'domingo o festivo' : 'festivo', mas = n => '+' + horNum(n) + ' %';
-  const fila = (c, sub, det, v) => v ? `<tr><td><b>${c}</b>${sub ? `<small>${sub}</small>` : ''}${det ? `<small class="dm">${det}</small>` : ''}</td><td class="d">${det || ''}</td><td class="v">${$(v)}</td></tr>` : '';
-  const horas = r.p.salario_fijo ? [] : (L.porHoras ? [['ord', 'Horas de día', 'valor normal', 100], ['rn', 'Horas de noche', 'de 7 p. m. a 6 a. m. · ' + mas(pRn), 100 + pRn],
-      ['dfd', 'Horas en ' + fes + ', de día', mas(pE), 100 + pE], ['dfn', 'Horas en ' + fes + ', de noche', mas(pE) + ' ' + fes + ' ' + mas(pRn) + ' noche', 100 + pE + pRn]]
-    : [['rn', 'Recargo de noche', 'de 7 p. m. a 6 a. m.: se suma ' + horNum(pRn) + ' %', pRn], ['dfd', 'Recargo ' + fes + ', de día', 'se suma ' + horNum(pE) + ' %', pE], ['dfn', 'Recargo ' + fes + ', de noche', 'se suma ' + horNum(pE + pRn) + ' %', pE + pRn]])
-    .concat([['hed', 'Horas extra de día', 'pasaste de ' + horNum(horJornada()) + ' h en la semana · ' + mas(pHed), 100 + pHed], ['hen', 'Horas extra de noche', mas(pHen), 100 + pHen],
-      ['hedf', 'Horas extra en ' + fes + ', de día', mas(pHed + pE), 100 + pHed + pE], ['henf', 'Horas extra en ' + fes + ', de noche', mas(pHen + pE), 100 + pHen + pE]])
-    .filter(([k]) => r.min[k]);
-  // Día 31: con pago por horas, sus horas no extra se pagan solo con el recargo (sin la hora normal).
-  const m31 = r.min31 || {};
-  if(L.porHoras && !r.p.salario_fijo){
-    horas.forEach(h => { if(m31[h[0]]) h.push(m31[h[0]]); });
-    [['rn', 'Recargo de noche del día 31', 'solo el recargo: el 31 no suma al básico', pRn], ['dfd', 'Recargo ' + fes + ' del día 31', 'solo el recargo', pE], ['dfn', 'Recargo ' + fes + ' de noche del día 31', 'solo el recargo', pE + pRn]]
-      .forEach(h => { if(m31[h[0]] && h[3] > 0) horas.push([...h, 0, m31[h[0]]]); });
+  const fijo = !!r.p.salario_fijo, ph = !!L.porHoras, m31 = r.min31 || {}, base = ph ? 100 : 0, hDia = horJornada() / 6;
+  const jor = horNum(horJornada());
+  // ---- Relación de horas ----
+  const H = [
+    ['ord', 'Horas diurnas', base, 'tu hora normal'],
+    ['rn', 'Horas nocturnas', base + pRn, 'de 7 p. m. a 6 a. m.: ' + mas(pRn)],
+    ['dfd', 'Recargo ' + fes + ' diurno', base + pE, fes + ': ' + mas(pE)],
+    ['dfn', 'Recargo ' + fes + ' nocturno', base + pE + pRn, fes + ' de noche: ' + mas(pE + pRn)],
+    ['hed', 'Hora extra diurna', 100 + pHed, 'pasaste de ' + jor + ' h en la semana: ' + mas(pHed)],
+    ['hen', 'Hora extra nocturna', 100 + pHen, 'extra de noche: ' + mas(pHen)],
+    ['hedf', 'Hora extra ' + fes + ' diurna', 100 + pHed + pE, mas(pHed + pE)],
+    ['henf', 'Hora extra ' + fes + ' nocturna', 100 + pHen + pE, mas(pHen + pE)]];
+  const filas = H.map(([k, n, pc, por]) => {
+    const min = (r.min[k] || 0) - (ph ? (m31[k] || 0) : 0), h = min / 60, v = fijo ? 0 : hora * h * pc / 100;
+    return { n, h, v, k, como: fijo ? 'Tu cargo es de salario fijo: estas horas no llevan recargo ni extra.'
+      : !pc ? 'Ya están pagadas en tu salario.' : hn(h) + ' h × ' + $(hora * pc / 100) + ' (' + (ph && pc >= 100 ? '' : 'solo el recargo, ') + por + ')' }; });
+  // Día 31 (mes comercial de 30): las horas no extra de ese día solo pagan su recargo.
+  if(ph && L.h31 > 0){
+    const v31 = [['rn', pRn], ['dfd', pE], ['dfn', pE + pRn]].reduce((t, [k, pc]) => t + hora * (m31[k] || 0) / 60 * pc / 100, 0);
+    filas.push({ n: 'Horas del día 31', h: L.h31, v: v31, como: 'El mes se paga como de 30 días: del 31 solo se pagan los recargos' + (v31 ? '' : ' (ese día no tuvo)') + '. Las extras de ese día sí van completas arriba.' });
   }
-  // El último tipo de hora absorbe el redondeo para que el total sea igual al de la pre-nómina.
-  const vDesc = L.porHoras ? hora * L.hPag : 0;
-  let resto = L.recargos + (L.porHoras ? L.basico - vDesc : 0);
-  // h[4] = minutos del 31 que se quitan de la fila normal; h[5] = minutos de una fila solo del 31.
-  const minDe = ([k, , , , menos31, solo31]) => solo31 != null ? solo31 : r.min[k] - (menos31 || 0);
-  const filasHoras = horas.filter(h => minDe(h) > 0).map((h, i, arr) => { const [k, n, sub, pc] = h, mm = minDe(h);
-    const v = i === arr.length - 1 ? resto : hora * mm / 60 * pc / 100; resto -= v;
-    return fila(n, sub, hh(mm) + ' h × ' + $(hora * pc / 100), v); }).join('');
+  const dPag = (r.descPag || 0) + (L.completar || 0), dPerm = (r.permR || 0) + (r.calam || 0) + (L.diasLuto || 0), dComp = r.comp || 0;
+  if(ph){
+    filas.push({ n: 'Descanso', h: hDia * dPag, v: hora * hDia * dPag, dias: dPag, como: horNum(dPag) + ' día' + (dPag === 1 ? '' : 's') + ' × ' + hn(hDia) + ' h × ' + $(hora)
+      + (L.completar ? ' (incluye ' + L.completar + ' d para completar febrero a 15)' : '') });
+    filas.push({ n: 'Permisos y licencias pagadas', h: hDia * dPerm, v: hora * hDia * dPerm, dias: dPerm, como: horNum(dPerm) + ' d × ' + hn(hDia) + ' h × ' + $(hora), opc: true });
+  }
+  filas.push({ n: 'Incapacidad', h: null, dias: L.incEmp + L.incEps + L.incArl + L.incFondo, v: L.incap, como: [L.incEmp && L.incEmp + ' d los paga la empresa al 100 %', L.incEps && L.incEps + ' d la EPS', L.incArl && L.incArl + ' d la ARL', L.incFondo && L.incFondo + ' d el fondo de pensiones'].filter(Boolean).join(' · ') || 'Sin incapacidad.' });
+  if(ph) filas.push({ n: 'Compensatorio', h: hDia * dComp, v: hora * hDia * dComp, dias: dComp, como: horNum(dComp) + ' d × ' + hn(hDia) + ' h × ' + $(hora) });
+  if(!ph) filas.unshift({ n: 'Salario', h: null, dias: L.diasBas, v: L.basico, como: horNum(L.diasBas) + ' días × ' + $(L.vd) + ' (salario ÷ 30)' });
+  // ---- Otros conceptos ----
+  const ded = (re) => L.ajDed.filter(a => re.test(a.concepto || '')).reduce((t, a) => t + Number(a.valor), 0);
+  const prest = ded(/pr[eé]stamo/i), embar = ded(/embargo/i), otrasDed = L.ajDed.filter(a => !/pr[eé]stamo|embargo/i.test(a.concepto || ''));
+  const otros = [
+    { n: 'Auxilio de transporte', v: L.auxilio, como: horNum(L.diasAux) + ' de 15 días' + (L.auxilio ? '' : ' (no aplica: salario mayor a 2 mínimos o días sin pago)'), fijo: true },
+    L.vac && { n: 'Vacaciones', v: L.vac, como: horNum(L.diasVac) + ' d × ' + $(L.vacQuin ? L.vacDia : L.vd) + (L.vacQuin ? ' (promedio de ' + L.vacQuin + ' quincenas)' : '') },
+    L.lic && { n: 'Licencia (EPS)', v: L.lic, como: horNum(L.diasMat + L.diasPat) + ' d × ' + $(L.vd) },
+    L.ajMin && { n: 'Ajuste al salario mínimo', v: L.ajMin, como: 'Para que no ganes menos del mínimo legal de la quincena.' },
+    ...L.ajDev.map(a => ({ n: escapeHtml(a.concepto), v: Number(a.valor), como: a.salarial ? 'Suma para salud y pensión.' : 'No suma para salud y pensión.' })),
+    { n: 'EPS', v: -L.salud, como: horNum(prenPct('salud_pct', 4)) + ' % sobre ' + $(L.ibc) + ' (lo que ganaste sin auxilio ni bono)', fijo: true },
+    { n: 'Pensión', v: -L.pension, como: horNum(prenPct('pension_pct', 4)) + ' % sobre ' + $(L.ibc), fijo: true },
+    { n: 'Préstamos', v: -prest, como: L.ajDed.filter(a => /pr[eé]stamo/i.test(a.concepto || '')).map(a => escapeHtml(a.concepto)).join(' · ') || 'Sin préstamos.', fijo: true },
+    { n: 'Embargos', v: -embar, como: embar ? 'Por orden judicial.' : 'Sin embargos.', fijo: true },
+    ...otrasDed.map(a => ({ n: escapeHtml(a.concepto), v: -Number(a.valor), como: 'Otro descuento.' })),
+    { n: 'Bonificación', v: L.bono, como: L.bono ? 'Bono del mes, no salarial: se paga con la quincena del 16 al fin de mes.' : 'Sin bono en esta quincena.', fijo: true },
+    { n: 'Solidaridad', v: -L.fsp, como: L.fsp ? '1 % sobre ' + $(L.ibc) + ' (desde 4 mínimos)' : 'Solo desde 4 salarios mínimos.', fijo: true }].filter(o => o && Math.abs(o.v) >= 0.5);
+  // Solo lo que aplica (las horas del 31 salen aunque no tengan recargo, para explicar por qué no suman).
+  const filasV = filas.filter(f => Math.abs(f.v) >= 0.5 || (f.n === 'Horas del día 31' && f.h > 0));
+  // Redondeo a pesos: la fila más grande absorbe la diferencia para que todo sume exacto el total a pagar.
+  [...filasV, ...otros].forEach(f => { f.v = Math.round(f.v); });
+  const mayor = filasV.concat(otros).reduce((a, f) => !a || f.v > a.v ? f : a, null);
+  if(mayor) mayor.v += Math.round(L.neto) - [...filasV, ...otros].reduce((t, f) => t + f.v, 0);
+  const totH = filasV.reduce((t, f) => t + f.v, 0);
+  const maxV = Math.max(1, ...filasV.map(f => Math.abs(f.v)), ...otros.map(o => Math.abs(o.v)));
+  const barra = v => `<i class="br${v < 0 ? ' neg' : ''}" style="width:${Math.max(v ? 3 : 0, Math.abs(v) / maxV * 100).toFixed(1)}%"></i>`;
+  const fila = (f, horas) => `<tr onclick="this.classList.toggle('ab')"><td><b>${f.n}</b><small class="como">${f.como}</small></td>${horas ? `<td class="h">${f.h != null ? hn(f.h) : f.dias ? horNum(f.dias) + ' d' : '0'}</td>` : ''}<td class="v">${$(f.v).replace('$-', '−$')}${barra(f.v)}</td></tr>`;
+  // ---- Días de la quincena ----
+  const NOVC = { incapacidad: 'Incap.', vacaciones: 'Vacac.', permiso: 'Permiso', luto: 'Luto', suspension: 'Susp.', calamidad: 'Calam.', compensatorio: 'Comp.', maternidad: 'Licencia', paternidad: 'Licencia', vacante: 'Sin contr.' };
+  const DSEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const dias = (r.det || []).map(x => {
+    const t = x.tipo, nv = x.x && x.x.nov, cod = t === 'turno' ? ((x.x.a && x.x.a.codigo) || 'Turno') : t === 'desc' ? 'Descanso' : t === 'nov' ? (NOVC[nv && nv.tipo] || 'Novedad') + (nv && nv.tipo === 'permiso' && nv.remunerado === false ? ' s/p' : '')
+      : t === 'falta' ? 'Faltó' : x.sc ? 'Sin contr.' : x.fest ? 'Festivo' : '—';
+    const cls = t === 'turno' ? 'tr' : t === 'desc' ? 'ds' : t === 'nov' ? 'nv' : t === 'falta' ? 'fl' : 'vc';
+    const dt = new Date(x.iso + 'T12:00:00');
+    return `<div class="dia ${cls}${x.fest ? ' fe' : ''}${x.iso.slice(8) === '31' ? ' d31' : ''}" title="${escapeHtml(x.iso + ' · ' + cod)}"><span>${DSEM[dt.getDay()]}</span><b>${+x.iso.slice(8)}</b><em>${escapeHtml(cod)}</em><u>${x.min ? hn(x.min / 60) + ' h' : ''}${x.extra ? ` <s>+${hn(x.extra / 60)}</s>` : ''}</u></div>`;
+  }).join('');
+  // ---- De dónde sale tu pago ----
+  const devOtros = L.devengado - totH - L.auxilio, partes = [['Horas y días pagados', totH, 'p1'], ['Auxilio', L.auxilio, 'p2'], ['Otros pagos', devOtros, 'p3']].filter(p => p[1] > 0.5);
+  const pct = v => (v / Math.max(1, L.devengado) * 100).toFixed(1);
   const extras = ['hed', 'hen', 'hedf', 'henf'].reduce((t, k) => t + (r.min[k] || 0), 0);
   const nov = [r.incap && `${r.incap} d de incapacidad`, r.vac && `${r.vac} d de vacaciones`, r.permR && `${r.permR} d de permiso pagado`, r.permN && `${r.permN} d de permiso sin pago`,
-    r.calam && `${r.calam} d de calamidad`, r.comp && `${r.comp} d compensatorio`, r.mat && `${r.mat} d de licencia de maternidad`, r.pat && `${r.pat} d de licencia de paternidad`, r.luto && `${r.luto} d de licencia de luto`, L.h31 > 0 && `el 31 trabajaste ${horNum(Math.round(L.h31 * 100) / 100)} h: ese día se pagan solo recargos y extras (mes de 30 días)`, L.completar > 0 && `se completan ${L.completar} d de febrero para llegar a 15 (mes de 30 días)`, r.susp && `${r.susp} d de suspensión`, r.falta && `${r.falta} falta${r.falta > 1 ? 's' : ''}`, r.vacante && `${r.vacante} d sin contrato`].filter(Boolean);
+    r.calam && `${r.calam} d de calamidad`, r.comp && `${r.comp} d compensatorio`, r.mat && `${r.mat} d de licencia de maternidad`, r.pat && `${r.pat} d de licencia de paternidad`, r.luto && `${r.luto} d de licencia de luto`, L.h31 > 0 && `el 31 se pagan solo recargos y extras (mes de 30 días)`, L.completar > 0 && `se completan ${L.completar} d de febrero para llegar a 15`, r.susp && `${r.susp} d de suspensión`, r.falta && `${r.falta} falta${r.falta > 1 ? 's' : ''}`, r.vacante && `${r.vacante} d sin contrato`].filter(Boolean);
   const dato = (n, v) => `<div><span>${n}</span><b>${v}</b></div>`;
   return `<section class="col">
     <header><div><b>${escapeHtml(emp.razon)}</b><small>NIT ${escapeHtml(emp.nit || '—')}${emp.dir ? ' · ' + escapeHtml(emp.dir) : ''}</small></div><div class="t"><b>Comprobante de pago</b><small>Quincena ${escapeHtml(prenTextoPeriodo(per))}</small></div></header>
     <div class="hola"><div><h2>Hola, ${escapeHtml(String(r.p.nombre || '').split(' ').slice(0, 2).join(' '))}</h2>
       <p>${escapeHtml(r.p.nombre)} · C.C. ${escapeHtml(r.p.documento || '—')} · ${escapeHtml(r.p.cargo || '—')} · ${escapeHtml(emp.punto + ' · ' + emp.areaNombre)}</p></div>
-      <div class="recibes"><span>Recibes</span><b>${$(L.neto)}</b></div></div>
-    <div class="resumen">${dato('Días trabajados', horNum(r.dias))}${dato('Horas trabajadas', hh(r.min.h) + ' h')}${r.p.salario_fijo ? '' : dato('Horas extra', hh(extras) + ' h')}
-      ${L.porHoras ? dato('Descansos pagados', horNum(r.descPag || 0)) : dato('Días de salario', horNum(L.diasBas))}${dato('Valor de tu hora', $(hora))}</div>
-    ${nov.length ? `<p class="nov">Novedades de la quincena: ${nov.join(' · ')}.</p>` : ''}
-    <h3>Lo que ganaste</h3>
-    <table><tbody>
-      ${L.porHoras ? '' : fila('Salario', L.diasBas + ' días', horNum(L.diasBas) + ' d × ' + $(L.vd), L.basico)}
-      ${filasHoras}
-      ${L.porHoras ? fila('Descansos y días pagados', '7 h por cada día', horNum(Math.round(L.hPag * 100) / 100) + ' h × ' + $(hora), vDesc) : ''}
-      ${fila('Vacaciones', L.vacQuin ? 'promedio de lo que ganaste en ' + L.vacQuin + ' quincena' + (L.vacQuin > 1 ? 's' : '') : '', horNum(L.diasVac) + ' d × ' + $(L.vacQuin ? L.vacDia : L.vd), L.vac)}
-      ${fila('Incapacidad', [L.incEmp && L.incEmp + ' d los paga la empresa', L.incEps && L.incEps + ' d la EPS', L.incArl && L.incArl + ' d la ARL', L.incFondo && L.incFondo + ' d el fondo de pensiones'].filter(Boolean).join(' · '), '', L.incap)}
-      ${fila('Licencia de ' + [L.diasMat && 'maternidad', L.diasPat && 'paternidad'].filter(Boolean).join(' y '), (L.diasMat + L.diasPat) + ' d · la paga la EPS', horNum(L.diasMat + L.diasPat) + ' d × ' + $(L.vd), L.lic)}
-      ${fila('Ajuste al salario mínimo', 'para completar el mínimo legal de la quincena', '', L.ajMin)}
-      ${fila('Auxilio de transporte', 'por los días de la quincena', horNum(L.diasAux) + ' días', L.auxilio)}
-      ${fila('Bono del mes', 'pago no salarial: no suma para salud y pensión', '', L.bono)}
-      ${L.ajDev.map(a => fila(escapeHtml(a.concepto), a.salarial ? '' : 'no suma para salud y pensión', '', Number(a.valor))).join('')}
-      <tr class="tot"><td>Total que ganaste</td><td class="d"></td><td class="v">${$(L.devengado)}</td></tr>
+      <div class="recibes"><span>Total a pagar</span><b>${$(L.neto)}</b></div></div>
+    <div class="resumen">${dato('Días trabajados', horNum(r.dias))}${dato('Horas laboradas', hn(r.min.h / 60) + ' h')}${fijo ? dato('Días de salario', horNum(L.diasBas)) : dato('Horas extra', hn(extras / 60) + ' h')}${dato('Valor de tu hora', $(hora))}${dato('Salario', $(L.sal))}</div>
+    <div class="pago"><div class="bar">${partes.map(([n, v, c]) => `<i class="${c}" style="width:${pct(v)}%" title="${n}: ${$(v)}"></i>`).join('')}</div>
+      <div class="ley">${partes.map(([n, v, c]) => `<span><i class="${c}"></i>${n} <b>${$(v)}</b></span>`).join('')}<span><i class="p4"></i>Descuentos <b>−${$(L.deducido)}</b></span></div></div>
+    ${dias ? `<h3>Tus días</h3><div class="dias">${dias}</div>` : ''}
+    ${nov.length ? `<p class="nov">Novedades: ${nov.join(' · ')}.</p>` : ''}
+    <h3>Relación de horas <small class="tip">toca una fila para ver cómo se calcula</small></h3>
+    <table><thead><tr><th>Concepto</th><th class="h">Horas</th><th class="v">Valor</th></tr></thead><tbody>
+      <tr class="sub"><td><b>Total de horas laboradas</b><small class="como">Todas las horas que trabajaste en la quincena.</small></td><td class="h">${hn(r.min.h / 60)}</td><td class="v"></td></tr>
+      ${filasV.map(f => fila(f, true)).join('')}
+      <tr class="tot"><td>Total horas y días pagados</td><td class="h"></td><td class="v">${$(totH)}</td></tr>
     </tbody></table>
-    <h3>Lo que se descuenta</h3>
-    <table><tbody>
-      ${fila('Salud (EPS)', 'tu aporte del ' + horNum(prenPct('salud_pct', 4)) + ' %', 'sobre ' + $(L.ibc), L.salud)}
-      ${fila('Pensión', 'tu aporte del ' + horNum(prenPct('pension_pct', 4)) + ' %', 'sobre ' + $(L.ibc), L.pension)}
-      ${fila('Fondo de solidaridad pensional', '1 % (desde 4 salarios mínimos)', 'sobre ' + $(L.ibc), L.fsp)}
-      ${L.ajDed.map(a => fila(escapeHtml(a.concepto), '', '', Number(a.valor))).join('')}
-      <tr class="tot"><td>Total descuentos</td><td class="d"></td><td class="v">${$(L.deducido)}</td></tr>
-    </tbody></table>
-    <div class="neto"><span>Total que recibes</span><b>${$(L.neto)}</b></div>
-    <p class="nota">Tu salario es ${$(L.sal)} al mes; tu hora vale ${$(hora)} (salario ÷ ${horNum(prenPct('horas_mes', 210) || 210)} h). ${r.p.salario_fijo ? 'Tu cargo es de salario fijo: no lleva horas extra ni recargos. ' : L.porHoras ? 'Se pagan las horas que trabajaste más 7 h por cada descanso o día pagado. ' : ''}La salud y la pensión se calculan sobre lo que ganaste sin el auxilio de transporte. ¿Dudas con tu pago? Habla con tu líder o con Recursos humanos.</p>
+    ${otros.length ? `<h3>Otros conceptos</h3>
+    <table><thead><tr><th>Concepto</th><th class="v">Valor</th></tr></thead><tbody>${otros.map(o => fila(o, false)).join('')}</tbody></table>` : ''}
+    <div class="neto"><span>Total a pagar</span><b>${$(Math.round(L.neto))}</b></div>
+    <p class="nota">Tu hora vale ${$(hora)} (salario ÷ ${horNum(prenPct('horas_mes', 210) || 210)} h). ${fijo ? 'Tu cargo es de salario fijo: no lleva horas extra ni recargos. ' : ph ? 'Se pagan las horas que trabajaste más ' + hn(hDia) + ' h por cada descanso o día pagado. ' : ''}La salud y la pensión se calculan sobre lo que ganaste sin el auxilio de transporte ni el bono. ¿Dudas con tu pago? Habla con tu líder o con Recursos humanos.</p>
     <div class="firmas"><div>Firma de la empresa</div><div>Recibí conforme</div></div>
   </section>`;
 }
+
 async function prenColillas(ids){
   const w = window.open('', '_blank'); // se abre ya para que el celular no lo bloquee
   const d = PREN.datos, emp = await prenEmpresa();
@@ -8980,23 +9017,36 @@ async function prenColillas(ids){
   if(!w){ showToast('El navegador bloqueó la ventana: permite las ventanas emergentes', 'warn'); return; }
   w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Colillas ${escapeHtml(emp.punto)} ${escapeHtml(prenTextoPeriodo(d.per))}</title><style>
     body{font:13px/1.45 system-ui,'Segoe UI',sans-serif; color:#1d2733; margin:0; background:#eef1f4;}
-    .col{background:#fff; max-width:760px; margin:16px auto; padding:22px 26px; border-radius:12px; page-break-after:always; break-after:page;}
+    .col{background:#fff; max-width:780px; margin:16px auto; padding:22px 26px; border-radius:14px; page-break-after:always; break-after:page; box-shadow:0 2px 10px rgba(20,30,45,.06);}
     header{display:flex; justify-content:space-between; gap:16px; border-bottom:1px solid #d9dee5; padding-bottom:10px;} header .t{text-align:right;} header small{display:block; color:#6b7480; font-size:11.5px;}
-    .hola{display:flex; justify-content:space-between; align-items:center; gap:16px; margin:16px 0 10px;} .hola h2{margin:0; font-size:22px;} .hola p{margin:2px 0 0; color:#6b7480; font-size:12px;}
-    .recibes{background:#1f6f43; color:#fff; border-radius:10px; padding:10px 16px; text-align:right; white-space:nowrap;} .recibes span{display:block; font-size:12px; opacity:.85;} .recibes b{font-size:24px;}
-    .resumen{display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:6px 0 4px;} .resumen div{background:#f4f6f8; border-radius:8px; padding:7px 10px;} .resumen span{display:block; font-size:11px; color:#6b7480;} .resumen b{font-size:15px;}
-    .nov{margin:8px 0 0; padding:7px 10px; background:#fff6d6; border-radius:8px; font-size:12.5px;}
-    h3{margin:16px 0 2px; font-size:14px; color:#1f3a5f;}
-    table{width:100%; border-collapse:collapse;} td{padding:6px 6px; border-bottom:1px solid #e8ebef; text-align:left; vertical-align:top;} td small{display:block; color:#6b7480; font-size:11.5px;}
-    .d{color:#6b7480; font-size:12px; white-space:nowrap;} .v{text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums;}
-    tr.tot td{font-weight:700; border-bottom:none; background:#f4f6f8;}
-    .neto{display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding:12px 14px; background:#e3f2e8; border-radius:10px; font-size:16px;} .neto b{font-size:22px; color:#1f6f43;}
+    .hola{display:flex; justify-content:space-between; align-items:center; gap:16px; margin:16px 0 12px;} .hola h2{margin:0; font-size:22px;} .hola p{margin:2px 0 0; color:#6b7480; font-size:12px;}
+    .recibes{background:#1f6f43; color:#fff; border-radius:12px; padding:10px 18px; text-align:right; white-space:nowrap;} .recibes span{display:block; font-size:12px; opacity:.85;} .recibes b{font-size:26px; font-variant-numeric:tabular-nums;}
+    .resumen{display:grid; grid-template-columns:repeat(5,1fr); gap:8px;} .resumen div{background:#f4f6f8; border-radius:10px; padding:8px 10px;} .resumen span{display:block; font-size:11px; color:#6b7480;} .resumen b{font-size:15px; font-variant-numeric:tabular-nums;}
+    .pago{margin:14px 0 2px;} .pago .bar{display:flex; height:14px; border-radius:99px; overflow:hidden; background:#eef1f4;} .pago .bar i{display:block; height:100%;}
+    .ley{display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:7px; font-size:12px; color:#4b5563;} .ley span{display:flex; align-items:center; gap:6px;} .ley span i{width:10px; height:10px; border-radius:3px; display:inline-block;} .ley b{color:#1d2733; font-variant-numeric:tabular-nums;}
+    .p1{background:#2d628c;} .p2{background:#3f9a6b;} .p3{background:#c08a2b;} .p4{background:#c2463a;}
+    h3{margin:18px 0 6px; font-size:14px; color:#1f3a5f; display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;} h3 .tip{font-weight:400; font-size:11.5px; color:#8a93a0;}
+    .dias{display:flex; flex-wrap:wrap; gap:4px;} .dias .dia{flex:1 0 40px;}
+    .dia{border-radius:8px; padding:4px 2px; text-align:center; border:1px solid #e3e7ec; background:#fff; display:flex; flex-direction:column; gap:1px; min-height:64px;}
+    .dia span{font-size:10px; color:#8a93a0;} .dia b{font-size:14px;} .dia em{font-style:normal; font-size:10.5px; color:#4b5563; overflow-wrap:anywhere;} .dia u{text-decoration:none; font-size:10.5px; font-variant-numeric:tabular-nums;} .dia s{text-decoration:none; color:#1f6f43; font-weight:700;}
+    .dia.tr{background:#eef4fa; border-color:#cfdeec;} .dia.ds{background:#f4f6f8;} .dia.nv{background:#fff6d6; border-color:#f0dc9a;} .dia.fl{background:#fbe4e1; border-color:#efb7af;} .dia.vc{background:repeating-linear-gradient(135deg,#f4f6f8 0 5px,#fff 5px 10px); color:#8a93a0;}
+    .dia.fe{box-shadow:inset 0 3px 0 #c08a2b;} .dia.d31{outline:2px dashed #c08a2b; outline-offset:-2px;}
+    .nov{margin:10px 0 0; padding:7px 10px; background:#fff6d6; border-radius:8px; font-size:12.5px;}
+    table{width:100%; border-collapse:collapse; border:1px solid #d9dee5; border-radius:10px; overflow:hidden;}
+    th{background:#1f3a5f; color:#fff; font-weight:600; font-size:12px; padding:7px 10px; text-align:left;}
+    td{padding:7px 10px; border-top:1px solid #e8ebef; text-align:left; vertical-align:top;}
+    tbody tr{cursor:pointer;} tbody tr:hover td{background:#f8fafc;}
+    .h{text-align:center; width:80px; font-variant-numeric:tabular-nums;} .v{text-align:right; white-space:nowrap; width:190px; font-variant-numeric:tabular-nums; position:relative;}
+    td.v{padding-bottom:10px;} .br{position:absolute; right:10px; bottom:4px; height:3px; border-radius:2px; background:#2d628c; max-width:calc(100% - 20px); opacity:.7;} .br.neg{background:#c2463a;}
+    td .como{display:none; color:#4b5563; font-size:11.5px; margin-top:3px;} tr.ab td .como, body.explicar td .como{display:block;}
+    tr.sub td{background:#f4f6f8; font-weight:600;} tr.tot td{font-weight:700; background:#eef4fa; cursor:default;}
+    .neto{display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding:14px 16px; background:#1f6f43; color:#fff; border-radius:12px; font-size:16px; font-weight:700;} .neto b{font-size:24px; font-variant-numeric:tabular-nums;}
     .nota{font-size:11.5px; color:#6b7480; margin-top:10px;} .firmas{display:flex; gap:40px; margin-top:40px;} .firmas div{flex:1; border-top:1px solid #1d2733; padding-top:4px; font-size:11.5px; color:#6b7480;}
-    .barra{max-width:760px; margin:16px auto 0; display:flex; gap:8px; justify-content:flex-end;} .barra button{font:inherit; padding:8px 16px; border-radius:6px; border:1px solid #1d2733; background:#1d2733; color:#fff; cursor:pointer;}
-    td small.dm{display:none;}
-    @media (max-width:600px){ header{flex-wrap:wrap;} header .t{text-align:left;} .hola{flex-direction:column; align-items:stretch;} .recibes{text-align:left;} .resumen{grid-template-columns:repeat(2,1fr);} .col{padding:16px; margin:8px;} .d{display:none;} td small.dm{display:block;} .barra{padding:0 8px;} }
-    @media print{ body{background:#fff;} .col{margin:0; border-radius:0; max-width:none;} .barra{display:none;} .recibes,.neto,.resumen div,.nov,tr.tot td{-webkit-print-color-adjust:exact; print-color-adjust:exact;} }
-  </style></head><body><div class="barra"><button onclick="print()">Imprimir o guardar PDF</button></div>
+    .barra{max-width:780px; margin:16px auto 0; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; align-items:center;} .barra button{font:inherit; padding:8px 16px; border-radius:8px; border:1px solid #1d2733; background:#1d2733; color:#fff; cursor:pointer;}
+    .barra label{display:flex; align-items:center; gap:6px; margin-right:auto; font-size:13px; cursor:pointer;} .barra button{margin-left:auto;}
+    @media (max-width:600px){ header{flex-wrap:wrap;} header .t{text-align:left;} .hola{flex-direction:column; align-items:stretch;} .recibes{text-align:left;} .resumen{grid-template-columns:repeat(2,1fr);} .col{padding:16px; margin:8px;} .barra{padding:0 8px;} .v{width:auto;} .h{width:52px;} }
+    @media print{ body{background:#fff;} .col{margin:0; border-radius:0; max-width:none; box-shadow:none;} .barra,h3 .tip{display:none;} tr.ab td .como{display:none;} body.explicar td .como{display:block;} .recibes,.neto,.resumen div,.nov,th,tr.tot td,tr.sub td,.dia,.pago i,.ley i,.br{-webkit-print-color-adjust:exact; print-color-adjust:exact;} tr{break-inside:avoid;} }
+  </style></head><body><div class="barra"><label><input type="checkbox" onchange="document.body.classList.toggle('explicar', this.checked)"> Explicar cada fila</label><button onclick="print()">Imprimir o guardar PDF</button></div>
   ${lista.map(r => prenColillaHtml(r, prenLiquidar(r), emp, d.per)).join('') || '<p style="text-align:center">Nadie con salario cargado.</p>'}</body></html>`);
   w.document.close();
 }
