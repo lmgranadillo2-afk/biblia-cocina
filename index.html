@@ -625,6 +625,21 @@ main .ev-table tr.ev-total td{background:var(--surface-2); font-weight:700; padd
 .pren-aj{display:grid; grid-template-columns:1fr; gap:6px;}
 .pren-sal input + input{margin-top:4px;}
 .pren-sal{flex-wrap:wrap;} .pren-sal > span .btn{margin-top:4px;}
+.imp-box{max-width:980px; width:calc(100vw - 32px); max-height:90vh; overflow:auto;}
+.imp-sub{color:var(--text-muted); font-size:13.5px; margin:4px 0 10px;}
+.imp-drop{display:block; border:2px dashed var(--border); border-radius:var(--radius-md); padding:18px; text-align:center; cursor:pointer; background:var(--surface-2);}
+.imp-drop input{display:block; margin:8px auto 0;}
+.imp-res{display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 8px;}
+.imp-res span{background:var(--surface-2); border-radius:8px; padding:5px 10px; font-size:13px;} .imp-res b{font-variant-numeric:tabular-nums;}
+.imp-avisos{margin:6px 0 10px; padding:8px 12px; background:var(--warn-bg); border-radius:8px; font-size:13px;} .imp-avisos li{margin:2px 0;}
+.imp-tabla{width:100%; border-collapse:collapse; font-size:13px;}
+.imp-tabla th, .imp-tabla td{padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; vertical-align:middle;}
+.imp-tabla tr.per th{background:var(--surface-2); font-size:13.5px; position:sticky; top:0;}
+.imp-tabla td.n{font-variant-numeric:tabular-nums; white-space:nowrap;}
+.imp-tabla .st{display:inline-block; border-radius:6px; padding:2px 7px; font-size:12px; font-weight:600;}
+.imp-tabla .st.ok{background:var(--ok-bg); color:var(--ok);} .imp-tabla .st.warn{background:var(--warn-bg); color:var(--warn);} .imp-tabla .st.no{background:var(--danger-bg); color:var(--danger);} .imp-tabla .st.gris{background:var(--surface-2); color:var(--text-muted);}
+.imp-tabla label{display:flex; align-items:center; gap:6px; cursor:pointer; min-height:32px;}
+.imp-tabla input[type=checkbox]{width:18px; height:18px;}
 .ficha-box{max-width:760px; width:calc(100vw - 32px); max-height:88vh; overflow:auto;}
 .ficha-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px 14px; margin:10px 0;}
 .ficha-f{display:flex; flex-direction:column; gap:4px;} .ficha-f.ancho{grid-column:1 / -1;}
@@ -3023,6 +3038,16 @@ button.prop-c{cursor:pointer;} button.prop-c:hover{outline:2px solid var(--borde
     <div class="modal-actions">
       <button class="btn btn-ghost" id="fichaCerrar" type="button">Cerrar</button>
       <button class="btn btn-primary" id="fichaGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="impModal">
+  <div class="modal-box imp-box" role="dialog" aria-modal="true" aria-labelledby="impTit">
+    <h3 id="impTit">Cargar horas desde Excel</h3>
+    <div id="impCuerpo"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="impCerrar" type="button">Cerrar</button>
+      <button class="btn btn-primary" id="impGuardar" type="button" disabled>Cargar</button>
     </div>
   </div>
 </div>
@@ -9408,6 +9433,224 @@ async function fichaGuardar(){
   showToast('Ficha guardada', 'ok');
   fichaCerrar();
 }
+// ---- Cargar horas desde Excel (sql/horarios_importar_excel.sql, decisiones de Miguel 21 dic 2026) ----
+// RRHH sube el Excel del otro sistema: "Detalle de Tiempos" (entrada y salida por día) y "Novedades" (licencias no remuneradas).
+// La RPC horario_importar los vuelve marcaciones manuales (la app calcula tarde, nocturnas y extras) y cierra el turno.
+const IMP = { filas: [], avisos: [], res: {}, pers: null, nombresArea: {}, ocupado: false };
+const impNorm = v => String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const impPad = n => String(n).padStart(2, '0');
+function impValor(v){
+  if(v == null) return '';
+  if(v instanceof Date) return v;
+  if(typeof v === 'object'){ if(v.richText) return v.richText.map(t => t.text).join(''); if('result' in v) return impValor(v.result); if(v.text) return v.text; return ''; }
+  return v;
+}
+function impFecha(v){
+  v = impValor(v);
+  if(v instanceof Date) return v.toISOString().slice(0, 10);
+  if(typeof v === 'number' && v > 20000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);
+  const t = String(v).trim(); let m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+  if(m) return m[3] + '-' + impPad(m[2]) + '-' + impPad(m[1]);
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[0] : null;
+}
+function impHora(v){
+  v = impValor(v);
+  if(v instanceof Date) return impPad(v.getUTCHours()) + ':' + impPad(v.getUTCMinutes());
+  if(typeof v === 'number'){ const m = Math.round((v % 1) * 1440) % 1440; return impPad(Math.floor(m / 60)) + ':' + impPad(m % 60); }
+  const t = String(v).toLowerCase().replace(/[\s.]/g, ''), m = t.match(/^(\d{1,2}):(\d{2})(?::\d{2})?(am|pm|a|p)?$/);
+  if(!m) return null;
+  let h = +m[1]; if(m[3]){ if(m[3][0] === 'p' && h < 12) h += 12; if(m[3][0] === 'a' && h === 12) h = 0; }
+  return h > 23 || +m[2] > 59 ? null : impPad(h) + ':' + m[2];
+}
+function impHoraTxt(hhmm){ const [h, m] = hhmm.split(':').map(Number); return (h % 12 || 12) + ':' + impPad(m) + (h < 12 ? ' a. m.' : ' p. m.'); }
+// Busca la fila de títulos (en las primeras 15) que tenga todas las palabras pedidas.
+function impTitulos(ws, deben){
+  for(let r = 1; r <= Math.min(15, ws.rowCount); r++){
+    const vals = ws.getRow(r).values || [], col = {};
+    vals.forEach((v, i) => { const t = impNorm(impValor(v)); if(t && !(t in col)) col[t] = i; });
+    if(deben.every(d => Object.keys(col).some(k => k === d || k.includes(d)))) return { fila: r, col };
+  }
+  return null;
+}
+const impCol = (col, ...nombres) => { for(const n of nombres){ if(n in col) return col[n]; const k = Object.keys(col).find(x => x.includes(n)); if(k) return col[k]; } return null; };
+async function impLeerArchivo(buf, nombreArchivo, salida){
+  await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
+  const wb = new window.ExcelJS.Workbook(); await wb.xlsx.load(buf);
+  let usado = false;
+  wb.eachSheet(ws => {
+    const det = impTitulos(ws, ['fecha', 'entrada', 'salida']);
+    if(det){
+      usado = true; const c = det.col;
+      const cNom = impCol(c, 'empleado', 'nombre'), cDoc = impCol(c, 'documento', 'cedula'), cFec = impCol(c, 'fecha'), cEnt = impCol(c, 'entrada'), cSal = impCol(c, 'salida'),
+        cEst = impCol(c, 'estado'), cCom = impCol(c, 'comentarios', 'observaciones'), cZona = impCol(c, 'zona');
+      for(let r = det.fila + 1; r <= ws.rowCount; r++){
+        const v = ws.getRow(r).values || [], g = i => i == null ? '' : impValor(v[i]);
+        const nombre = String(g(cNom)).trim(), doc = String(g(cDoc)).replace(/\D/g, ''), fecha = impFecha(g(cFec));
+        if(!nombre && !doc) continue;
+        if(!fecha){ continue; }
+        const ent = impHora(g(cEnt)), sal = impHora(g(cSal));
+        if(!ent && !sal) continue; // descanso o día sin horas
+        salida.dias.push({ nombre, doc, fecha, ent, sal, revisado: cEst == null || impNorm(g(cEst)) === 'revisado', estadoTxt: String(g(cEst) || ''),
+          nota: String(g(cCom) || '').trim(), zona: String(g(cZona) || ''), archivo: nombreArchivo });
+      }
+    }
+    const nov = impTitulos(ws, ['no remunerada']);
+    if(nov){
+      usado = true; const c = nov.col, cLnr = impCol(c, 'no remunerada'), cNom = impCol(c, 'nombre', 'empleado'), cDoc = impCol(c, 'cedula', 'documento');
+      for(let r = nov.fila + 1; r <= ws.rowCount; r++){
+        const v = ws.getRow(r).values || [], g = i => i == null ? '' : impValor(v[i]);
+        const desde = impFecha(g(cLnr)); if(!desde) continue;
+        const hasta = impFecha(g(cLnr + 1)) || desde;
+        salida.lnr.push({ nombre: String(g(cNom)).trim(), doc: String(g(cDoc)).replace(/\D/g, ''), desde, hasta: hasta < desde ? desde : hasta, archivo: nombreArchivo });
+      }
+    }
+  });
+  if(!usado) salida.avisos.push(nombreArchivo + ': no tiene una hoja con Fecha, Entrada y Salida ni una de Novedades.');
+}
+async function impCargarPersonal(){
+  if(IMP.pers) return;
+  const [p, a, l] = await Promise.all([supa.from('horario_personal').select('id, nombre, documento, area_id, activo'), supa.from('areas').select('id, name, location_id'), supa.from('locations').select('id, name')]);
+  if(p.error) throw new Error(p.error.message);
+  const loc = {}; (l.data || []).forEach(x => { loc[x.id] = x.name; });
+  (a.data || []).forEach(x => { IMP.nombresArea[x.id] = (loc[x.location_id] ? loc[x.location_id] + ' · ' : '') + x.name; });
+  IMP.pers = p.data || [];
+}
+function impBuscar(doc, nombre){
+  const act = x => x.activo ? 0 : 1;
+  if(doc){ const c = IMP.pers.filter(x => String(x.documento || '').replace(/\D/g, '') === doc).sort((a, b) => act(a) - act(b)); if(c.length) return c[0]; }
+  const n = impNorm(nombre); if(!n) return null;
+  const c = IMP.pers.filter(x => impNorm(x.nombre) === n).sort((a, b) => act(a) - act(b));
+  return c.length ? c[0] : null;
+}
+function impAbrir(){
+  Object.assign(IMP, { filas: [], avisos: [], res: {}, ocupado: false });
+  document.getElementById('impGuardar').disabled = true;
+  document.getElementById('impGuardar').textContent = 'Cargar';
+  document.getElementById('impCuerpo').innerHTML = `<p class="imp-sub">Sube el Excel del otro sistema (uno o varios a la vez). La app toma la hoja <b>Detalle de Tiempos</b> (entrada y salida de cada día) y la hoja <b>Novedades</b> (licencias no remuneradas, que quedan como permiso sin pago). Reconoce a cada persona por la cédula o, si no la tiene, por el nombre. Antes de guardar ves todo lo que va a cargar.</p>
+    <label class="imp-drop"><b>Elegir archivos de Excel</b><input type="file" id="impArchivos" accept=".xlsx" multiple></label>
+    <div id="impVista"></div>`;
+  document.getElementById('impModal').classList.add('open');
+}
+function impCerrar(){ if(IMP.ocupado) return; document.getElementById('impModal').classList.remove('open'); }
+async function impLeer(files){
+  const vista = document.getElementById('impVista'), btn = document.getElementById('impGuardar');
+  btn.disabled = true; vista.innerHTML = '<p class="imp-sub">Leyendo…</p>';
+  const sal = { dias: [], lnr: [], avisos: [] };
+  try {
+    await impCargarPersonal();
+    for(const fl of files){ try { await impLeerArchivo(await fl.arrayBuffer(), fl.name, sal); } catch(err){ sal.avisos.push(fl.name + ': no se pudo leer (' + err.message + ')'); } }
+  } catch(err){ vista.innerHTML = `<p class="imp-sub">No se pudo leer: ${escapeHtml(err.message)}</p>`; return; }
+  // Personas
+  const noEsta = new Map(), filas = [];
+  const persona = (doc, nombre) => { const p = impBuscar(doc, nombre); if(!p){ noEsta.set(doc || nombre, nombre + (doc ? ' (C.C. ' + doc + ')' : '')); } return p; };
+  // Días: se juntan las filas de la misma persona y fecha (turno partido = dos pares).
+  const porDia = new Map();
+  sal.dias.forEach(d => {
+    const p = persona(d.doc, d.nombre); if(!p) return;
+    const k = p.id + '|' + d.fecha, x = porDia.get(k) || { p, fecha: d.fecha, pares: [], sinSalida: false, revisado: true, notas: [], estados: [] };
+    if(d.ent && d.sal){ if(!x.pares.some(q => q[0] === d.ent && q[1] === d.sal)) x.pares.push([d.ent, d.sal]); } else x.sinSalida = true;
+    if(!d.revisado){ x.revisado = false; if(d.estadoTxt) x.estados.push(d.estadoTxt); }
+    if(d.nota && !x.notas.includes(d.nota)) x.notas.push(d.nota);
+    porDia.set(k, x);
+  });
+  let k = 0;
+  [...porDia.values()].forEach(x => {
+    x.pares.sort((a, b) => a[0] < b[0] ? -1 : 1);
+    const tramos = x.pares.map(q => ({ desde: q[0], hasta: q[1] }));
+    filas.push({ k: k++, tipo: 'dia', p: x.p, fecha: x.fecha, pares: x.pares, sinSalida: x.sinSalida && !x.pares.length, revisado: x.revisado, estados: x.estados,
+      nota: x.notas.length ? 'Excel: ' + x.notas.join(' · ') : '', codigo: tramos.length ? horCodigoDeTramos(tramos) : '' });
+  });
+  const lnrVistos = new Set();
+  sal.lnr.forEach(l => { const p = persona(l.doc, l.nombre); if(!p) return; const kk = p.id + '|' + l.desde + '|' + l.hasta; if(lnrVistos.has(kk)) return; lnrVistos.add(kk);
+    filas.push({ k: k++, tipo: 'lnr', p, fecha: l.desde, desde: l.desde, hasta: l.hasta }); });
+  IMP.filas = filas; IMP.avisos = sal.avisos.concat([...noEsta.values()].map(n => 'No está en la app: ' + n + '. Agrégale la cédula en Configuración → Personal o créala.'));
+  if(!filas.length){ vista.innerHTML = impAvisosHtml() + '<p class="imp-sub">No hay días con horas para cargar en esos archivos.</p>'; return; }
+  // Vista previa: la base simula cada día sin guardar nada.
+  vista.innerHTML = '<p class="imp-sub">Revisando ' + filas.length + ' días…</p>';
+  IMP.res = {};
+  const enviar = filas.filter(r => !r.sinSalida).map(impFilaRpc);
+  for(let i = 0; i < enviar.length; i += 60){
+    const { data, error } = await supa.rpc('horario_importar', { p_filas: enviar.slice(i, i + 60), p_probar: true });
+    if(error){ vista.innerHTML = `<p class="imp-sub">No se pudo revisar: ${escapeHtml(/horario_importar/.test(error.message) ? 'falta correr sql/horarios_importar_excel.sql en Supabase' : error.message)}</p>`; return; }
+    (data || []).forEach(r => { IMP.res[r.k] = r; });
+  }
+  filas.forEach(r => { const x = IMP.res[r.k]; r.marcado = !!x && !r.sinSalida && x.estado === 'ok' && (r.tipo === 'lnr' || r.revisado); });
+  impPintar();
+}
+function impFilaRpc(r){
+  return r.tipo === 'lnr' ? { k: r.k, tipo: 'lnr', personal_id: r.p.id, desde: r.desde, hasta: r.hasta }
+    : { k: r.k, personal_id: r.p.id, fecha: r.fecha, pares: r.pares, codigo: r.codigo, nota: r.nota, crear: true };
+}
+function impAvisosHtml(){ return IMP.avisos.length ? `<ul class="imp-avisos">${IMP.avisos.map(a => `<li>${escapeHtml(a)}</li>`).join('')}</ul>` : ''; }
+function impPintar(final){
+  const e = escapeHtml, filas = IMP.filas, porPersona = new Map();
+  filas.forEach(r => { if(!porPersona.has(r.p.id)) porPersona.set(r.p.id, []); porPersona.get(r.p.id).push(r); });
+  const cuenta = { cargar: filas.filter(r => r.marcado).length, elegir: 0, no: 0 };
+  const fila = r => {
+    const x = IMP.res[r.k] || {}, fd = new Date(r.fecha + 'T12:00:00'), dia = HOR_DC[(fd.getDay() + 6) % 7].toLowerCase() + ' ' + fd.getDate() + '/' + (fd.getMonth() + 1);
+    let que, st, chk = '';
+    if(r.tipo === 'lnr'){
+      const n = (new Date(r.hasta + 'T12:00:00') - fd) / 864e5 + 1;
+      que = 'Licencia no remunerada' + (n > 1 ? ' hasta ' + r.hasta.slice(8) + '/' + +r.hasta.slice(5, 7) + ' (' + n + ' días)' : '');
+      st = final ? (x.estado === 'ok' ? '<span class="st ok">Cargada como permiso sin pago</span>' : `<span class="st ${x.estado === 'ya' ? 'gris' : 'no'}">${e(x.detalle || '')}</span>`)
+        : x.estado === 'ok' ? '<span class="st ok">Queda como permiso sin pago</span>' : `<span class="st ${x.estado === 'ya' ? 'gris' : 'no'}">${e(x.detalle || 'No se puede')}</span>`;
+    } else {
+      que = r.sinSalida ? 'Sin hora de salida' : r.pares.map(q => impHoraTxt(q[0]) + ' – ' + impHoraTxt(q[1])).join(' y ');
+      if(r.sinSalida) st = '<span class="st no">Falta la hora de salida: no se puede cargar</span>';
+      else if(x.estado === 'no') st = `<span class="st no">${e(x.detalle || 'No se puede')}</span>`;
+      else if(x.estado === 'saltado') st = '<span class="st gris">No se cargó</span>';
+      else {
+        const h = x.horas != null ? horNum(x.horas) + ' h' : '', t = x.reg === 'tarde' ? ' · ' + x.tarde + ' min tarde' : '';
+        const aviso = x.turno === 'descanso' ? 'Tenía descanso' : x.turno === 'sin_turno' ? 'Sin turno programado' : '';
+        st = `<span class="st ${aviso || !r.revisado ? 'warn' : 'ok'}">${final ? 'Cargado · ' : ''}${h}${t}${aviso ? ' · ' + aviso : ''}${!r.revisado ? ' · sin revisar en el otro sistema' + (r.estados.length ? ' (' + e(r.estados.join(', ')) + ')' : '') : ''}</span>`;
+      }
+    }
+    const puede = !final && !r.sinSalida && x.estado && x.estado !== 'no' && x.estado !== 'ya';
+    if(puede){
+      const lab = r.tipo === 'dia' && (x.turno === 'descanso' || x.turno === 'sin_turno') ? 'Cargar como turno extra' : 'Cargar';
+      if(!r.marcado && lab !== 'Cargar') cuenta.elegir++;
+      chk = `<label><input type="checkbox" data-imp-k="${r.k}"${r.marcado ? ' checked' : ''}> ${lab}</label>`;
+    } else if(!final && (x.estado === 'no' || r.sinSalida)) cuenta.no++;
+    return `<tr><td class="n">${e(dia)}</td><td class="n">${e(que)}</td><td>${st}${r.nota ? `<br><small class="imp-sub">${e(r.nota)}</small>` : ''}</td><td>${chk}</td></tr>`;
+  };
+  const html = [...porPersona.values()].map(rs => { rs.sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.tipo === 'lnr' ? 1 : -1);
+    const p = rs[0].p; return `<tr class="per"><th colspan="4">${e(p.nombre)} <small class="imp-sub">${e(IMP.nombresArea[p.area_id] || '')}${p.activo ? '' : ' · inactiva'}</small></th></tr>${rs.map(fila).join('')}`; }).join('');
+  const resumen = final
+    ? `<div class="imp-res"><span>Cargados <b>${filas.filter(r => (IMP.res[r.k] || {}).estado === 'ok' && r.enviado).length}</b></span><span>Con problema <b>${filas.filter(r => r.enviado && (IMP.res[r.k] || {}).estado === 'no').length}</b></span></div>`
+    : `<div class="imp-res"><span>Para cargar <b>${cuenta.cargar}</b></span><span>Por decidir (sin turno o descanso) <b>${cuenta.elegir}</b></span><span>No se pueden <b>${cuenta.no}</b></span><span>Personas <b>${porPersona.size}</b></span></div>`;
+  document.getElementById('impVista').innerHTML = impAvisosHtml() + resumen
+    + (final ? '<p class="imp-sub">Listo. Los días cargados quedan con el turno cerrado por "Excel" y la pre-nómina y las propinas ya los cuentan.</p>'
+      : '<p class="imp-sub">Las horas y la llegada tarde son las que va a calcular la app con sus reglas (tolerancia, llegar antes no se paga, nocturnas y extras por semana). Los días sin turno o de descanso solo se cargan si los marcas.</p>')
+    + `<div style="overflow:auto; max-height:56vh"><table class="imp-tabla"><tbody>${html}</tbody></table></div>`;
+  const b = document.getElementById('impGuardar');
+  b.disabled = final || !cuenta.cargar; b.textContent = final ? 'Cargado' : 'Cargar ' + cuenta.cargar + (cuenta.cargar === 1 ? ' registro' : ' registros');
+}
+async function impGuardar(){
+  const sel = IMP.filas.filter(r => r.marcado); if(!sel.length || IMP.ocupado) return;
+  IMP.ocupado = true; const b = document.getElementById('impGuardar'); b.disabled = true; b.textContent = 'Cargando…';
+  let fallo = '';
+  for(let i = 0; i < sel.length; i += 40){
+    const lote = sel.slice(i, i + 40);
+    const { data, error } = await supa.rpc('horario_importar', { p_filas: lote.map(impFilaRpc), p_probar: false });
+    if(error){ fallo = error.message; break; }
+    (data || []).forEach(r => { IMP.res[r.k] = r; }); lote.forEach(r => { r.enviado = true; });
+    b.textContent = 'Cargando… ' + Math.min(sel.length, i + 40) + ' de ' + sel.length;
+  }
+  IMP.ocupado = false;
+  IMP.filas = IMP.filas.filter(r => r.enviado);
+  impPintar(true);
+  if(fallo) showToast('Se cortó la carga: ' + fallo, 'danger');
+  else showToast('Horas cargadas desde Excel', 'ok');
+  if(HOR.sub === 'quincena') horPintarQuincena();
+}
+document.getElementById('impCerrar').addEventListener('click', impCerrar);
+document.getElementById('impGuardar').addEventListener('click', impGuardar);
+document.getElementById('impModal').addEventListener('change', e => {
+  if(e.target.id === 'impArchivos' && e.target.files.length) impLeer([...e.target.files]);
+  const k = e.target.dataset && e.target.dataset.impK;
+  if(k != null){ const r = IMP.filas.find(x => String(x.k) === k); if(r){ r.marcado = e.target.checked; const n = IMP.filas.filter(x => x.marcado).length, b = document.getElementById('impGuardar'); b.disabled = !n; b.textContent = 'Cargar ' + n + (n === 1 ? ' registro' : ' registros'); } }
+});
+document.getElementById('horSemana').addEventListener('click', e => { if(e.target.closest('[data-imp-abrir]')) impAbrir(); });
 function fichaCerrar(){ FICHA.pid = null; document.getElementById('fichaModal').classList.remove('open'); }
 document.getElementById('fichaCerrar').addEventListener('click', fichaCerrar);
 document.getElementById('fichaGuardar').addEventListener('click', fichaGuardar);
@@ -9601,7 +9844,8 @@ async function horPintarQuincena(){
   if(!QUIN.periodo) QUIN.periodo = periodos[1].id;
   const per = periodos.find(p => p.id === QUIN.periodo) || periodos[1];
   const sel = `<div class="hor-bar"><div class="field" style="margin:0"><label class="field-label" for="quinPeriodo">Quincena</label>
-    <select id="quinPeriodo">${periodos.map(p => `<option value="${p.id}"${p.id === per.id ? ' selected' : ''}>${prenTextoPeriodo(p)}${p.actual ? ' (en curso)' : ''}</option>`).join('')}</select></div></div>`;
+    <select id="quinPeriodo">${periodos.map(p => `<option value="${p.id}"${p.id === per.id ? ' selected' : ''}>${prenTextoPeriodo(p)}${p.actual ? ' (en curso)' : ''}</option>`).join('')}</select></div>
+    ${propVe() ? '<button type="button" class="btn btn-secondary btn-small" data-imp-abrir>Cargar horas desde Excel</button>' : ''}</div>`;
   box.innerHTML = sel + '<div class="empty-note">Revisando...</div>';
   const carga = ++QUIN.carga;
   const [datos, hist] = await Promise.all([
