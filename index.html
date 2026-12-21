@@ -8961,9 +8961,10 @@ function prenColillaHtml(r, L, emp, per){
     { n: 'Solidaridad', v: -L.fsp, como: L.fsp ? '1 % sobre ' + $(L.ibc) + ' (desde 4 mínimos)' : 'Solo desde 4 salarios mínimos.', fijo: true }].filter(o => o && Math.abs(o.v) >= 0.5);
   // Solo lo que aplica (las horas del 31 salen aunque no tengan recargo, para explicar por qué no suman).
   const filasV = filas.filter(f => Math.abs(f.v) >= 0.5 || (f.n === 'Horas del día 31' && f.h > 0));
-  // Redondeo a pesos: la fila más grande absorbe la diferencia para que todo sume exacto el total a pagar.
+  // Redondeo a pesos: la pensión (un porcentaje, ya trae decimales) absorbe la diferencia para que todo sume exacto el total a pagar;
+  // si no hay pensión, la fila más grande. Así el salario y las horas quedan en su valor exacto.
   [...filasV, ...otros].forEach(f => { f.v = Math.round(f.v); });
-  const mayor = filasV.concat(otros).reduce((a, f) => !a || f.v > a.v ? f : a, null);
+  const mayor = otros.find(o => o.n === 'Pensión') || filasV.concat(otros).reduce((a, f) => !a || f.v > a.v ? f : a, null);
   if(mayor) mayor.v += Math.round(L.neto) - [...filasV, ...otros].reduce((t, f) => t + f.v, 0);
   const totH = filasV.reduce((t, f) => t + f.v, 0);
   const maxV = Math.max(1, ...filasV.map(f => Math.abs(f.v)), ...otros.map(o => Math.abs(o.v)));
