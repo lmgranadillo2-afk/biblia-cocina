@@ -8193,7 +8193,12 @@ async function propCargarPeriodos(){
   if(!PROP.periodos.some(p => p.id === PROP.sel)) PROP.sel = PROP.periodos[0] ? PROP.periodos[0].id : null;
 }
 // Horas de cada persona del punto, día por día, con el mismo cálculo de la pre-nómina (todas las áreas con Horarios).
-async function propCargarHoras(p){
+// Usa HOR (global) área por área: dos cargas a la vez se pisaban y mezclaban personas de un área en otra, por eso van en fila.
+function propCargarHoras(p){
+  const t = (PROP.colaHoras || Promise.resolve()).catch(() => {}).then(() => propCargarHorasYa(p));
+  PROP.colaHoras = t; return t;
+}
+async function propCargarHorasYa(p){
   const guardado = { areaId: HOR.areaId, cfg: HOR.cfg, estaciones: HOR.estaciones, personal: HOR.personal, turnos: HOR.turnos };
   const filas = []; PROP.fest = {};
   try {
@@ -8207,11 +8212,13 @@ async function propCargarHoras(p){
         supa.from('horario_turnos').select('*').eq('area_id', a.id),
       ]);
       if(!(pers.data || []).length) continue;
+      const deArea = new Set(pers.data.map(x => x.id));
       Object.assign(HOR, { areaId: a.id, cfg: cfg.data || { area_id: a.id }, estaciones: est.data || [], personal: pers.data || [], turnos: tur.data || [] });
       const per = { desde: new Date(p.desde + 'T12:00:00'), hasta: new Date(p.hasta + 'T12:00:00') };
       const datos = await prenCargar(per);
       if(datos.error) throw new Error(a.name + ': ' + datos.error);
       prenRes(datos, per).forEach(r => {
+        if(!deArea.has(r.p.id) || filas.some(f => f.id === r.p.id)) return;
         const dias = {}, tipo = {};
         r.det.forEach(x => {
           if(x.fest) PROP.fest[x.iso] = x.fest;
@@ -8276,7 +8283,8 @@ function propAtajos(p){
 async function horPintarPropinas(recargar){
   const box = document.getElementById('horSemana');
   if(!propVe()){ box.innerHTML = '<div class="empty-note">Las propinas solo las ve Recursos humanos.</div>'; return; }
-  if(recargar !== false){ box.innerHTML = '<div class="empty-note">Cargando...</div>'; await propCargarPeriodos(); }
+  const turno = PROP.pinta = (PROP.pinta || 0) + 1; // si llega otra pintada mientras esta carga, solo dibuja la última
+  if(recargar !== false){ box.innerHTML = '<div class="empty-note">Cargando...</div>'; await propCargarPeriodos(); if(turno !== PROP.pinta) return; }
   if(PROP.error){ box.innerHTML = `<div class="empty-note">${escapeHtml(PROP.error)}</div>`; return; }
   const p = PROP.periodos.find(x => x.id === PROP.sel);
   const elegir = `<div class="prop-top"><div class="field" style="margin:0"><label class="field-label" for="propPeriodo">Período de propinas · ${escapeHtml(currentLocation.name)}</label>
@@ -8295,7 +8303,7 @@ async function horPintarPropinas(recargar){
       if(c.error) throw new Error(/propina_cobros/.test(c.error.message) ? 'falta correr de nuevo sql/propinas.sql (cobros)' : c.error.message);
       PROP.marcas = m.data || []; PROP.cobros = c.data || [];
     } catch(err){ box.innerHTML = elegir + `<div class="empty-note">No se pudieron calcular las horas: ${escapeHtml(err.message)}</div>`; return; }
-    if(PROP.sel !== p.id) return;
+    if(PROP.sel !== p.id || turno !== PROP.pinta) return;
     calc = propCalcular(p, PROP.horas, PROP.marcas, PROP.cobros); calc.fest = { ...(PROP.fest || {}) };
   } else calc = p.resultado;
   PROP.calc = calc;
