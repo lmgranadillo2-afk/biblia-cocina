@@ -8271,22 +8271,33 @@ function propCalcular(p, horas, marcas, cobros){
   const fuera = new Map(marcas.filter(m => !m.fecha).map(m => [m.personal_id, m]));
   const pierde = new Map(marcas.filter(m => m.fecha).map(m => [m.personal_id + '|' + m.fecha, m]));
   const filas = horas.map(h => {
-    const fm = fuera.get(h.id), info = [], tp = h.tipo || {};
-    // Punto con descanso de domingo (Canta Corazón): cuenta el descanso del domingo; si el domingo no fue descanso (lo trabajó o quedó vacío), cuenta el del lunes siguiente.
+    const fm = fuera.get(h.id), info = [];
+    let hd = h.dias, tp = h.tipo || {};
+    // Punto con descanso de domingo (Canta Corazón, decisiones de Miguel 22 dic 2026): cada semana lleva UN descanso de 7 h,
+    // el domingo, o el lunes si trabajó el domingo, aunque el Excel no lo marque (día vacío). Cualquier otro descanso no cuenta.
+    // Un domingo o lunes con novedad (incapacidad, LNR…) no se vuelve descanso.
+    if(p.descanso_domingo){
+      hd = { ...h.dias }; tp = { ...tp };
+      const libre = iso => tp[iso] === 'desc' || (!(hd[iso] > 0) && !tp[iso] && !(h.ingreso && iso < h.ingreso));
+      dias.forEach(iso => { const dw = new Date(iso + 'T12:00:00').getDay();
+        if(dw !== 0 && dw !== 1 && tp[iso] === 'desc'){ hd[iso] = 0; tp[iso] = 'DESC'; } });
+      dias.forEach(iso => { if(new Date(iso + 'T12:00:00').getDay() !== 0) return;
+        const lun = prenSumarDias(iso, 1), enPer = dias.includes(lun);
+        if(libre(iso)){ hd[iso] = 7; tp[iso] = 'desc'; if(enPer && tp[lun] === 'desc'){ hd[lun] = 0; tp[lun] = 'DESC'; } }
+        else { if(tp[iso] === 'desc'){ hd[iso] = 0; tp[iso] = 'DESC'; } if(enPer && libre(lun)){ hd[lun] = 7; tp[lun] = 'desc'; } } });
+    }
     // En todos los puntos, máximo 2 descansos por período (decisión de Miguel 22 dic 2026): los primeros dos que cuentan, en orden de fecha.
     let descOk = 0;
-    const descNo = iso => { if(tp[iso] !== 'desc' || !(h.dias[iso] > 0)) return false;
-      const dw = new Date(iso + 'T12:00:00').getDay();
-      if(p.descanso_domingo && !(dw === 0 || (dw === 1 && tp[prenSumarDias(iso, -1)] !== 'desc'))) return true;
+    const descNo = iso => { if(tp[iso] === 'DESC') return true; if(tp[iso] !== 'desc' || !(hd[iso] > 0)) return false;
       if(descOk >= 2) return true;
       descOk++; return false; };
     const celdas = dias.map(iso => {
-      const sinDesc = descNo(iso), antes = !!(h.ingreso && iso < h.ingreso && h.dias[iso]), base = antes || sinDesc ? 0 : h.dias[iso] || 0, m = pierde.get(h.id + '|' + iso);
+      const sinDesc = descNo(iso), antes = !!(h.ingreso && iso < h.ingreso && hd[iso]), base = antes || sinDesc ? 0 : hd[iso] || 0, m = pierde.get(h.id + '|' + iso);
       const nuevo = !!(h.ingreso && nIng && iso >= h.ingreso && iso < prenSumarDias(h.ingreso, nIng));
       if(m) info.push(propDiaTxt(iso) + ': ' + (m.motivo || 'pierde la propina'));
       return { iso, base, v: fm || m ? 0 : nuevo ? base / 2 : base, pierde: !!m, nuevo, antes, sinDesc, tipo: antes ? 'ANTES' : sinDesc ? 'DESC' : tp[iso] || '' };
     });
-    if(celdas.some(c => c.sinDesc)) info.push(p.descanso_domingo ? 'Solo cuenta el descanso del domingo (o el del lunes si trabajó el domingo), máximo 2 por período' : 'Máximo 2 descansos por período');
+    if(celdas.some(c => c.sinDesc)) info.push(p.descanso_domingo ? 'Un descanso por semana: el domingo, o el lunes si trabajó el domingo' : 'Máximo 2 descansos por período');
     if(celdas.some(c => c.antes)) info.push('No cuentan los días antes de su ingreso (' + fmtFecha(h.ingreso) + ')');
     if(h.visita) info.push('De ' + h.visita + ': cuentan solo los días que trabajó aquí');
     if(celdas.some(c => c.nuevo && c.base)) info.unshift('50 % por ingreso (' + nIng + ' días)');

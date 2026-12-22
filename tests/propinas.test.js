@@ -199,9 +199,13 @@ test('todos los puntos: máximo 2 descansos por período', () => {
   assert.strictEqual(c.th, 14 * 7 - 7);
 });
 
-test('descanso de domingo: si el domingo quedó vacío (ni trabajó ni descansó), cuenta el lunes', () => {
+test('descanso de domingo: domingo vacío en el Excel = su descanso; si trabajó el domingo y el lunes quedó vacío, el lunes', () => {
   const p = { ...PER, fijos: [], descanso_domingo: true };
   const a = persona('a', 'A');
-  a.dias['2026-11-29'] = 0; a.dias['2026-11-30'] = 7; a.tipo = { '2026-11-30': 'desc' };
-  assert.strictEqual(fila(calc([a], [], [], p), 'a').celdas.find(x => x.iso === '2026-11-30').v, 7);
+  // Semana 1: domingo 29 vacío (0, sin zona) y lunes 30 descanso → cuenta el domingo, el lunes no.
+  a.dias['2026-11-29'] = 0; a.tipo = { '2026-11-30': 'desc' };
+  // Semana 2: trabajó el domingo 6 y el lunes 7 quedó vacío → el lunes cuenta 7.
+  a.dias['2026-12-07'] = 0;
+  const c = fila(calc([a], [], [], p), 'a'), v = iso => c.celdas.find(x => x.iso === iso).v;
+  assert.deepStrictEqual(['2026-11-29', '2026-11-30', '2026-12-06', '2026-12-07'].map(v), [7, 0, 7, 7]);
 });
