@@ -152,3 +152,32 @@ test('propinas por punto: el día que alguien trabajó en otro punto no cuenta e
   assert.strictEqual(hx.personas.gre.tipo['2026-12-06'], 'OTRO PUNTO');
   assert.ok(!hx.cand['111'] && !hx.cand['777'], 'la gente del primer punto no entra aquí');
 });
+
+// ---------- Novedades del Excel y descanso de domingo (22 dic 2026) ----------
+test('Excel: vacaciones y licencia remunerada 7 h; festivo 7 h; maternidad, calamidad, compensatorio y día de la familia 0', async () => {
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Detalle de Tiempos');
+  ws.addRow(['Empleado', 'Documento', 'Sucursal', 'Zona', 'Fecha', 'Entrada', 'Salida', 'Total', 'NR']);
+  const zonas = { '24/11/2026': 'Vacaciones', '25/11/2026': 'L. Remunerada', '26/11/2026': 'Festivo', '27/11/2026': 'Maternidad', '28/11/2026': 'Calamidad', '29/11/2026': 'Compensatorio', '30/11/2026': 'Día de la Familia', '01/12/2026': 'L. No Remunerada' };
+  Object.entries(zonas).forEach(([f, z]) => ws.addRow(['ANA', '111', 'Sede', z, f, '-', '-', 0, 7]));
+  const buf = await wb.xlsx.writeBuffer();
+  const d = (await app.propExcelLeer([{ name: 'n.xlsx', arrayBuffer: async () => buf }])).personas.get('111').dias;
+  const h = iso => [d[iso].h, d[iso].tipo];
+  assert.deepStrictEqual(h('2026-11-24'), [7, 'VACAC']);
+  assert.deepStrictEqual(h('2026-11-25'), [7, 'LR']);
+  assert.deepStrictEqual(h('2026-11-26'), [7, 'FEST']);
+  ['2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01'].forEach(iso => assert.strictEqual(d[iso].h, 0, iso));
+});
+
+test('descanso de domingo (Canta Corazón): solo cuenta el domingo, o el lunes si trabajó el domingo', () => {
+  // 24 nov (mar) … 7 dic (lun). Domingos 29 nov y 6 dic; lunes 30 nov y 7 dic.
+  const p = { ...PER, fijos: [], descanso_domingo: true };
+  const a = persona('a', 'A'), t = {};
+  // Semana 1: descansa dom 29 y lun 30 → cuenta solo el domingo. Semana 2: trabaja dom 6, descansa lun 7 → cuenta el lunes. Martes 1 dic descanso → no cuenta.
+  ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-07'].forEach(iso => { a.dias[iso] = 7; t[iso] = 'desc'; });
+  a.tipo = t;
+  const c = fila(calc([a], [], [], p), 'a'), v = iso => c.celdas.find(x => x.iso === iso).v;
+  assert.deepStrictEqual(['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-06', '2026-12-07'].map(v), [7, 0, 0, 7, 7]);
+  assert.strictEqual(c.th, 14 * 7 - 14);
+  // En otro punto (sin la regla) todos los descansos cuentan.
+  assert.strictEqual(fila(calc([a], [], [], { ...PER, fijos: [] }), 'a').th, 14 * 7);
+});
