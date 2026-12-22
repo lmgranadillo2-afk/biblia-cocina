@@ -8272,13 +8272,12 @@ function propCalcular(p, horas, marcas, cobros){
   const pierde = new Map(marcas.filter(m => m.fecha).map(m => [m.personal_id + '|' + m.fecha, m]));
   const filas = horas.map(h => {
     const fm = fuera.get(h.id), info = [], tp = h.tipo || {};
-    // Punto con descanso de domingo (Canta Corazón): solo cuenta el descanso del domingo; si trabajó el domingo, cuenta el del lunes siguiente.
-    const trabajo = iso => (h.dias[iso] || 0) > 0 && !['desc', 'FEST', 'VACAC', 'LR', 'CAJA'].includes(tp[iso]);
+    // Punto con descanso de domingo (Canta Corazón): cuenta el descanso del domingo; si el domingo no fue descanso (lo trabajó o quedó vacío), cuenta el del lunes siguiente.
     // En todos los puntos, máximo 2 descansos por período (decisión de Miguel 22 dic 2026): los primeros dos que cuentan, en orden de fecha.
     let descOk = 0;
     const descNo = iso => { if(tp[iso] !== 'desc' || !(h.dias[iso] > 0)) return false;
       const dw = new Date(iso + 'T12:00:00').getDay();
-      if(p.descanso_domingo && !(dw === 0 || (dw === 1 && trabajo(prenSumarDias(iso, -1))))) return true;
+      if(p.descanso_domingo && !(dw === 0 || (dw === 1 && tp[prenSumarDias(iso, -1)] !== 'desc'))) return true;
       if(descOk >= 2) return true;
       descOk++; return false; };
     const celdas = dias.map(iso => {

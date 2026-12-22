@@ -198,3 +198,10 @@ test('todos los puntos: máximo 2 descansos por período', () => {
   assert.deepStrictEqual(['2026-11-25', '2026-11-30', '2026-12-02'].map(v), [7, 7, 0]);
   assert.strictEqual(c.th, 14 * 7 - 7);
 });
+
+test('descanso de domingo: si el domingo quedó vacío (ni trabajó ni descansó), cuenta el lunes', () => {
+  const p = { ...PER, fijos: [], descanso_domingo: true };
+  const a = persona('a', 'A');
+  a.dias['2026-11-29'] = 0; a.dias['2026-11-30'] = 7; a.tipo = { '2026-11-30': 'desc' };
+  assert.strictEqual(fila(calc([a], [], [], p), 'a').celdas.find(x => x.iso === '2026-11-30').v, 7);
+});
