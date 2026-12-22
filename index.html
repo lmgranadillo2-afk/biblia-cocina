@@ -8346,7 +8346,7 @@ async function horPintarPropinas(recargar){
     const txt = nov ? c.tipo : horNum(Math.round((c.pierde ? c.base : c.v) * 100) / 100);
     const cls = c.pierde ? 'pierde' : nov ? 'nov' : c.tipo === 'desc' ? 'desc' : c.v ? 'h' : 'cero';
     const st = cls === 'h' ? ` style="--i:${Math.min(70, Math.round(10 + c.v * 4.5))}%"${c.v > 11 ? ' data-fuerte' : ''}` : '';
-    const tit = c.pierde ? 'Pierde la propina de este día. Toca para devolvérsela.' : c.antes ? 'Antes de su fecha de ingreso: no cuenta' : c.tipo === 'CAJA' ? 'Día en caja o feria: cuenta 7 h' : c.tipo === 'desc' ? 'Descanso: cuenta 7 h' : nov ? 'Novedad: no cuenta' : c.nuevo ? 'Ingreso nuevo: al 50 %' : 'Toca para quitarle la propina de este día';
+    const tit = c.pierde ? 'Pierde la propina de este día. Toca para devolvérsela.' : c.antes ? 'Antes de su fecha de ingreso: no cuenta' : c.tipo === 'CAJA' ? 'Día en caja o feria: cuenta 7 h' : c.tipo === 'OTRO PUNTO' ? 'Trabajó en otro punto: cuenta en las propinas de ese punto' : c.tipo === 'desc' ? 'Descanso: cuenta 7 h' : nov ? 'Novedad: no cuenta' : c.nuevo ? 'Ingreso nuevo: al 50 %' : 'Toca para quitarle la propina de este día';
     const extra = c.nuevo && !c.pierde ? ' nuevo' : '';
     return abierto && !f.fija && !f.fuera ? `<td><button type="button" class="prop-c ${cls}${extra}"${st} data-prop-dia="${f.id}|${c.iso}" title="${tit}">${escapeHtml(txt)}</button></td>`
       : `<td><span class="prop-c ${cls}${extra}"${st} title="${tit}">${escapeHtml(txt)}</span></td>`;
@@ -9528,10 +9528,10 @@ function propExcelCasar(leido, horas, archivos){
     const c = libres.filter(x => !pareja.has(x) && ty.every(t => tok(x.nombre).includes(t)));
     if(c.length === 1){ pareja.set(c[0], y); usados.add(y.id); }
   });
-  // Sucursales de este punto: las que usan al menos 2 personas del punto en el Excel.
-  const usoSuc = {};
-  pareja.forEach((h, x) => new Set(Object.values(x.dias).map(d => d.suc).filter(Boolean)).forEach(sc => usoSuc[sc] = (usoSuc[sc] || 0) + 1));
-  const sucPunto = new Set(Object.keys(usoSuc).filter(sc => usoSuc[sc] >= 2));
+  // Sucursales de este punto: la sucursal donde más trabaja cada persona del punto (su sede).
+  // Las propinas son por punto: los días en una sucursal de otro punto no cuentan aquí, y quien es de otro punto cuenta solo sus días aquí.
+  const sedeDe = x => { const n = {}; Object.values(x.dias).forEach(d => { if(d.suc) n[d.suc] = (n[d.suc] || 0) + 1; }); return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || null; };
+  const sucPunto = new Set([...pareja.keys()].map(sedeDe).filter(Boolean));
   out.sucursales = [...sucPunto]; out.cand = {};
   lista.forEach(x => {
     const h = pareja.get(x), isos = Object.keys(x.dias).sort();
@@ -9541,7 +9541,8 @@ function propExcelCasar(leido, horas, archivos){
     }
     if(!h){ out.sinApp.push(x.nombre + (x.doc ? ' (C.C. ' + x.doc + ')' : '')); return; }
     const o = out.personas[h.id] = { nombre: x.nombre, dias: {}, tipo: {}, desde: isos[0], hasta: isos[isos.length - 1] };
-    isos.forEach(iso => { o.dias[iso] = x.dias[iso].h; o.tipo[iso] = x.dias[iso].tipo || ''; });
+    isos.forEach(iso => { const d = x.dias[iso], otro = d.suc && sucPunto.size && !sucPunto.has(d.suc);
+      o.dias[iso] = otro ? 0 : d.h; o.tipo[iso] = otro ? 'OTRO PUNTO' : d.tipo || ''; });
   });
   return out;
 }

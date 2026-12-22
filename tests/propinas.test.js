@@ -140,3 +140,15 @@ test('Excel encima de la app: manda el Excel en sus fechas y agrega a la persona
   const c = calc(h);
   assert.strictEqual(fila(c, 'gre').th, 7.95, 'persona de otro punto: sus horas reales, sin 50 %');
 });
+
+test('propinas por punto: el día que alguien trabajó en otro punto no cuenta en el suyo', async () => {
+  // Visto desde el otro punto: Grecia es de ahí (cédula 666) y Laura Patricia y Laura Sofía también.
+  const leido = await app.propExcelLeer([await excelDePrueba()]);
+  const horas = [{ ...persona('gre', 'Grecia'), doc: '666' }, { ...persona('lp', 'Laura Patricia'), doc: '444' }, { ...persona('ls', 'Laura Sofía'), doc: '555' }];
+  const hx = app.propExcelCasar(leido, horas, ['prueba.xlsx']);
+  assert.deepStrictEqual(plano(hx.sucursales), ['Otra sede Servicio']);
+  assert.strictEqual(hx.personas.gre.dias['2026-11-24'], 8, 'sus días en su punto cuentan');
+  assert.strictEqual(hx.personas.gre.dias['2026-12-06'], 0, 'el día que trabajó en el otro punto no cuenta aquí');
+  assert.strictEqual(hx.personas.gre.tipo['2026-12-06'], 'OTRO PUNTO');
+  assert.ok(!hx.cand['111'] && !hx.cand['777'], 'la gente del primer punto no entra aquí');
+});
