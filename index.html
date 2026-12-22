@@ -3621,8 +3621,10 @@ async function superAdminEnterLocation(locId){
 
 function esRrhh(){ return !!(profile && profile.es_rrhh && !profile.is_super_admin); }
 // Los extras Facturas e Informes suman a un cargo de operación (líder, barras…); solo sin cargo de operación son un perfil aparte.
+// Cargo "Ingresos al inventario" (sql/usuarios_cargo_inventario.sql): marca producciones y bajas como ingresadas, anula y deniega, en toda su sede.
+function esIngresosInv(){ return !!(profile && profile.cargo === 'inventario' && profile.role !== 'admin' && !profile.is_super_admin); }
 function esGestorBarras(){ return !!(profile && profile.cargo === 'barras' && profile.role !== 'admin' && !profile.is_super_admin); }
-function conCargoOperativo(){ return !!(profile && ['director', 'lider', 'auxiliar', 'barras', 'chef'].includes(profile.cargo)); }
+function conCargoOperativo(){ return !!(profile && ['director', 'lider', 'auxiliar', 'barras', 'chef', 'inventario'].includes(profile.cargo)); }
 function esFacturas(){ return !!(profile && profile.es_facturas && !profile.is_super_admin && !conCargoOperativo()); }
 // Mercadeo: rol global (sql/mercadeo_presupuesto.sql). Solo ve la pestaña Mercadeo, sin accesos por punto.
 function esMercadeo(){ return !!(profile && profile.es_mercadeo && !profile.is_super_admin); }
@@ -16202,7 +16204,7 @@ document.getElementById('cmConfirm').addEventListener('click', async ()=>{
 async function loadMyProductions(){
   const { data, error } = await supa.from('productions').select('*').eq('area_id', currentArea.id).order('created_at', {ascending:false}).limit(50);
   myProductions = error ? [] : data;
-  renderProdHistory(myProductions, document.getElementById('prodHistList'), document.getElementById('prodHistCount'), false);
+  renderProdHistory(myProductions, document.getElementById('prodHistList'), document.getElementById('prodHistCount'), esIngresosInv());
   renderWeeklySummary();
 }
 
@@ -16266,7 +16268,13 @@ function renderMyProdHistory(){
 
   document.getElementById('pfhCount').textContent = list.length + ' registro' + (list.length===1?'':'s');
   const box = document.getElementById('pfhList');
-  renderProdHistory(list, box, null, false);
+  renderProdHistory(list, box, null, esIngresosInv());
+}
+// Después de marcar ingresado o anular: el admin recarga su lista; "Ingresos al inventario" recarga las del módulo Producción.
+function prodRecargar(){
+  if(!esIngresosInv()){ loadAdminHistory(); return; }
+  loadMyProductions();
+  if(document.getElementById('prodFullHistView').style.display !== 'none') loadMyProdHistory();
 }
 
 document.getElementById('pfhFilterApply').addEventListener('click', renderMyProdHistory);
@@ -16338,7 +16346,7 @@ function renderProdHistory(list, wrapEl, countEl, isAdmin){
         }).eq('id', btn.dataset.ingresado);
         if(error){ showToast('Error: ' + error.message); return; }
         showToast('Marcado como ingresado al inventario');
-        loadAdminHistory();
+        prodRecargar();
       });
     });
   }
@@ -16392,7 +16400,7 @@ document.getElementById('voidConfirm').addEventListener('click', async ()=>{
   if(error){ showToast('Error al anular: ' + error.message); return; }
   showToast('Registro anulado');
   pendingVoidId = null;
-  loadAdminHistory();
+  prodRecargar();
 });
 
 /* ---------- SUB-PESTAÑAS ADMIN ---------- */
@@ -16773,6 +16781,7 @@ const CARGOS = [
   { k: 'director', n: 'Director operativo', g: 'op', d: 'Admin de toda su sede. Crea líderes y auxiliares.', donde: 'sedes' },
   { k: 'lider', n: 'Líder de área', g: 'op', d: 'Todo lo de su área y su horario. Recibe avisos de faltantes.', donde: 'areas' },
   { k: 'auxiliar', n: 'Auxiliar', g: 'op', d: 'Recetario, producción, cronograma, bajas y subir facturas.', donde: 'areas' },
+  { k: 'inventario', n: 'Ingresos al inventario', g: 'op', d: 'Lo del auxiliar y además marca producciones y bajas como ingresadas, o las anula y deniega, en toda su sede.', donde: 'sedes' },
   { k: 'chef', n: 'Chef ejecutivo', g: 'of', d: 'Maneja todo el aplicativo, en todas las sedes.', donde: 'auto', auto: 'Todas las sedes y áreas' },
   { k: 'barras', n: 'Director general de barras', g: 'of', d: 'Líder de la Barra de todas las sedes.', donde: 'auto', auto: 'La Barra de cada sede, como líder' },
   { k: 'rrhh', n: 'Recursos humanos', g: 'of', d: 'Nómina, quincenas, novedades y salarios.', donde: 'auto', auto: 'Nómina de todas las sedes' },
@@ -16857,7 +16866,7 @@ function usrPintarFicha(){
   const grupo = (g, t) => { const xs = permitidos.filter(x => x.g === g); return xs.length ? `<p class="usr-gtit">${t}</p><div class="usr-seg" role="radiogroup" aria-label="${t}">${xs.map(x => `<button type="button" role="radio" aria-checked="${u.cargo === x.k}" class="${u.cargo === x.k ? 'on' : ''}" data-usr-cargo="${x.k}"><b>${x.n}</b><span>${x.d}</span></button>`).join('')}</div>` : ''; };
   let donde = '<div class="empty-note">Elige primero el cargo.</div>';
   if(c && c.donde === 'auto') donde = `<div class="usr-auto">✓ ${escapeHtml(c.auto)}. Lo pone el cargo; no hay que marcar nada.</div>`;
-  else if(c && c.donde === 'sedes') donde = `<p class="field-help">Marca la sede o sedes que dirige. Entra a todas sus áreas.</p><div class="usr-opciones">${usrSedesOp().map(s => `<label class="usr-op ${u.sedes.includes(s.id) ? 'on' : ''}"><input type="checkbox" data-usr-sede="${s.id}" ${u.sedes.includes(s.id) ? 'checked' : ''}><span><b>${escapeHtml(s.name)}</b><span>${escapeHtml(s.areas.map(a => a.name).join(', '))}</span></span></label>`).join('')}</div>`;
+  else if(c && c.donde === 'sedes') donde = `<p class="field-help">${u.cargo === 'inventario' ? 'Marca la sede o sedes donde ingresa al inventario. Entra a todas sus áreas.' : 'Marca la sede o sedes que dirige. Entra a todas sus áreas.'}</p><div class="usr-opciones">${usrSedesOp().map(s => `<label class="usr-op ${u.sedes.includes(s.id) ? 'on' : ''}"><input type="checkbox" data-usr-sede="${s.id}" ${u.sedes.includes(s.id) ? 'checked' : ''}><span><b>${escapeHtml(s.name)}</b><span>${escapeHtml(s.areas.map(a => a.name).join(', '))}</span></span></label>`).join('')}</div>`;
   else if(c) donde = `<p class="field-help">Marca el área o áreas donde es ${u.cargo === 'lider' ? 'líder' : 'auxiliar'}.</p>${usrSedesOp().map(s => `<div class="usr-sede"><b>${escapeHtml(s.name)}</b><div class="usr-areas">${s.areas.map(a => `<label class="usr-ar ${u.areas.includes(a.id) ? 'on' : ''}"><input type="checkbox" data-usr-area="${a.id}" ${u.areas.includes(a.id) ? 'checked' : ''}>${escapeHtml(a.name)}</label>`).join('')}</div></div>`).join('')}`;
   const cambios = JSON.stringify(u) !== USR.orig;
   box.innerHTML = `
@@ -16893,7 +16902,7 @@ async function usrGuardar(btn){
   const u = USR.edit, nuevo = !u.id, c = CARGO_POR[u.cargo], pass = document.getElementById('usrPass').value || '';
   if(!c){ showToast('Elige el cargo', 'warn'); return; }
   if(c.donde === 'areas' && !u.areas.length){ showToast('Marca al menos un área', 'warn'); return; }
-  if(c.donde === 'sedes' && !u.sedes.length){ showToast('Marca la sede que dirige', 'warn'); return; }
+  if(c.donde === 'sedes' && !u.sedes.length){ showToast(u.cargo === 'inventario' ? 'Marca la sede' : 'Marca la sede que dirige', 'warn'); return; }
   if((nuevo || pass) && pass.length < 8){ showToast('La contraseña debe tener al menos 8 caracteres', 'warn'); return; }
   const args = { cargo: u.cargo, sedes: c.donde === 'sedes' ? u.sedes : [], areas: c.donde === 'areas' ? u.areas : [], extras: usrSuper() ? u.extras : [] };
   btn.disabled = true; btn.textContent = 'Guardando...';
@@ -18564,7 +18573,7 @@ const BAJA_COLUMNS = [
 ];
 const BAJA_ESTADO_LABEL = { pendiente:'pendiente', aprobado:'ingresada', rechazado:'denegada' };
 // Pueden resolver bajas los admin, desde Admin → Bajas o desde el módulo Bajas.
-function puedeResolverBaja(mode){ return mode === 'admin' || isAdminRole(); }
+function puedeResolverBaja(mode){ return mode === 'admin' || isAdminRole() || esIngresosInv(); }
 // Bajas de prueba en Barra: las resuelve un admin de esa Barra (no quien tenga no_aprueba_prueba_barra). En otras áreas, el super admin. La base lo valida en bajas_reglas_causa.
 function bajaAreaEsBarra(){ return /^barra/i.test(((currentArea && currentArea.name) || '').trim()); }
 function bajaPruebaEnBarra(b){ return !!(b && b.area_id && currentArea && b.area_id === currentArea.id && bajaAreaEsBarra()); }
