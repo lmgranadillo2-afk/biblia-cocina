@@ -178,6 +178,23 @@ test('descanso de domingo (Canta Corazón): solo cuenta el domingo, o el lunes s
   const c = fila(calc([a], [], [], p), 'a'), v = iso => c.celdas.find(x => x.iso === iso).v;
   assert.deepStrictEqual(['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-06', '2026-12-07'].map(v), [7, 0, 0, 7, 7]);
   assert.strictEqual(c.th, 14 * 7 - 14);
-  // En otro punto (sin la regla) todos los descansos cuentan.
-  assert.strictEqual(fila(calc([a], [], [], { ...PER, fijos: [] }), 'a').th, 14 * 7);
+  // En otro punto (sin la regla del domingo): cuentan los 2 primeros descansos (29 y 30 nov), no el 1 ni el 7 dic.
+  assert.strictEqual(fila(calc([a], [], [], { ...PER, fijos: [] }), 'a').th, 14 * 7 - 14);
+});
+
+test('descanso de domingo (Canta Corazón): máximo 2 descansos por período', () => {
+  // Período de 3 semanas (24 nov – 14 dic): domingos 29 nov, 6 y 13 dic, todos de descanso → solo cuentan los dos primeros.
+  const p = { ...PER, hasta: '2026-12-14', fijos: [], descanso_domingo: true };
+  const a = { ...persona('a', 'A'), dias: Object.fromEntries(app.propDias(p).map(d => [d, 7])), tipo: {} };
+  ['2026-11-29', '2026-12-06', '2026-12-13'].forEach(iso => { a.tipo[iso] = 'desc'; });
+  const c = fila(calc([a], [], [], p), 'a'), v = iso => c.celdas.find(x => x.iso === iso).v;
+  assert.deepStrictEqual(['2026-11-29', '2026-12-06', '2026-12-13'].map(v), [7, 7, 0]);
+});
+
+test('todos los puntos: máximo 2 descansos por período', () => {
+  const a = persona('a', 'A');
+  ['2026-11-25', '2026-11-30', '2026-12-02'].forEach(iso => { a.tipo[iso] = 'desc'; });
+  const c = fila(calc([a], [], [], { ...PER, fijos: [] }), 'a'), v = iso => c.celdas.find(x => x.iso === iso).v;
+  assert.deepStrictEqual(['2026-11-25', '2026-11-30', '2026-12-02'].map(v), [7, 7, 0]);
+  assert.strictEqual(c.th, 14 * 7 - 7);
 });

@@ -8216,6 +8216,7 @@ function prenCalcular(d, per){
    Después se descuentan los cobros puestos a mano (CxC e Inventario), a una persona o a toda un área por horas.
    Las propinas no son salario (Ley 1935 de 2018). Al cerrar el período se guarda una foto del reparto. */
 const PROP = { periodos: [], sel: null, marcas: [], cobros: [], horas: null, horasDe: '', error: '', area: '', q: '', fc: { tipo: 'cxc', dest: '', valor: '', concepto: '' } };
+function PROP_DOM(){ return !!(currentLocation && currentLocation.propina_descanso_domingo); }
 function propDias(p){ const out = []; for(let d = p.desde; d <= p.hasta && out.length < 63; d = prenSumarDias(d, 1)) out.push(d); return out; }
 function propDiaTxt(iso){ const f = new Date(iso + 'T12:00:00'); return HOR_DIAS[(f.getDay() + 6) % 7].slice(0, 3) + ' ' + f.getDate() + ' ' + f.toLocaleDateString('es-CO', { month: 'short' }).replace('.', ''); }
 async function propCargarPeriodos(){
@@ -8273,15 +8274,20 @@ function propCalcular(p, horas, marcas, cobros){
     const fm = fuera.get(h.id), info = [], tp = h.tipo || {};
     // Punto con descanso de domingo (Canta Corazón): solo cuenta el descanso del domingo; si trabajó el domingo, cuenta el del lunes siguiente.
     const trabajo = iso => (h.dias[iso] || 0) > 0 && !['desc', 'FEST', 'VACAC', 'LR', 'CAJA'].includes(tp[iso]);
-    const descNo = iso => { if(!p.descanso_domingo || tp[iso] !== 'desc') return false; const dw = new Date(iso + 'T12:00:00').getDay();
-      return !(dw === 0 || (dw === 1 && trabajo(prenSumarDias(iso, -1)))); };
+    // En todos los puntos, máximo 2 descansos por período (decisión de Miguel 22 dic 2026): los primeros dos que cuentan, en orden de fecha.
+    let descOk = 0;
+    const descNo = iso => { if(tp[iso] !== 'desc' || !(h.dias[iso] > 0)) return false;
+      const dw = new Date(iso + 'T12:00:00').getDay();
+      if(p.descanso_domingo && !(dw === 0 || (dw === 1 && trabajo(prenSumarDias(iso, -1))))) return true;
+      if(descOk >= 2) return true;
+      descOk++; return false; };
     const celdas = dias.map(iso => {
       const sinDesc = descNo(iso), antes = !!(h.ingreso && iso < h.ingreso && h.dias[iso]), base = antes || sinDesc ? 0 : h.dias[iso] || 0, m = pierde.get(h.id + '|' + iso);
       const nuevo = !!(h.ingreso && nIng && iso >= h.ingreso && iso < prenSumarDias(h.ingreso, nIng));
       if(m) info.push(propDiaTxt(iso) + ': ' + (m.motivo || 'pierde la propina'));
       return { iso, base, v: fm || m ? 0 : nuevo ? base / 2 : base, pierde: !!m, nuevo, antes, sinDesc, tipo: antes ? 'ANTES' : sinDesc ? 'DESC' : tp[iso] || '' };
     });
-    if(celdas.some(c => c.sinDesc)) info.push('Solo cuenta el descanso del domingo (o el del lunes si trabajó el domingo)');
+    if(celdas.some(c => c.sinDesc)) info.push(p.descanso_domingo ? 'Solo cuenta el descanso del domingo (o el del lunes si trabajó el domingo), máximo 2 por período' : 'Máximo 2 descansos por período');
     if(celdas.some(c => c.antes)) info.push('No cuentan los días antes de su ingreso (' + fmtFecha(h.ingreso) + ')');
     if(h.visita) info.push('De ' + h.visita + ': cuentan solo los días que trabajó aquí');
     if(celdas.some(c => c.nuevo && c.base)) info.unshift('50 % por ingreso (' + nIng + ' días)');
@@ -8384,7 +8390,7 @@ async function horPintarPropinas(recargar){
     const txt = nov ? c.tipo : horNum(Math.round((c.pierde ? c.base : c.v) * 100) / 100);
     const cls = c.pierde ? 'pierde' : nov ? 'nov' : ['desc', 'FEST', 'VACAC', 'LR'].includes(c.tipo) ? 'desc' : c.v ? 'h' : 'cero';
     const st = cls === 'h' ? ` style="--i:${Math.min(70, Math.round(10 + c.v * 4.5))}%"${c.v > 11 ? ' data-fuerte' : ''}` : '';
-    const tit = c.pierde ? 'Pierde la propina de este día. Toca para devolvérsela.' : c.antes ? 'Antes de su fecha de ingreso: no cuenta' : c.tipo === 'CAJA' ? 'Día en caja o feria: cuenta 7 h' : c.tipo === 'OTRO PUNTO' ? 'Trabajó en otro punto: cuenta en las propinas de ese punto' : c.tipo === 'desc' ? 'Descanso: cuenta 7 h' : c.tipo === 'FEST' ? 'Festivo: cuenta 7 h' : c.tipo === 'VACAC' ? 'Vacaciones: cuentan 7 h' : c.tipo === 'LR' ? 'Licencia remunerada: cuenta 7 h' : c.sinDesc ? 'Descanso que no cuenta: en este punto solo el del domingo (o el lunes si trabajó el domingo)' : nov ? 'Novedad: no cuenta' : c.nuevo ? 'Ingreso nuevo: al 50 %' : 'Toca para quitarle la propina de este día';
+    const tit = c.pierde ? 'Pierde la propina de este día. Toca para devolvérsela.' : c.antes ? 'Antes de su fecha de ingreso: no cuenta' : c.tipo === 'CAJA' ? 'Día en caja o feria: cuenta 7 h' : c.tipo === 'OTRO PUNTO' ? 'Trabajó en otro punto: cuenta en las propinas de ese punto' : c.tipo === 'desc' ? 'Descanso: cuenta 7 h' : c.tipo === 'FEST' ? 'Festivo: cuenta 7 h' : c.tipo === 'VACAC' ? 'Vacaciones: cuentan 7 h' : c.tipo === 'LR' ? 'Licencia remunerada: cuenta 7 h' : c.sinDesc ? 'Descanso que no cuenta: máximo 2 descansos por período' + (PROP_DOM() ? ' y en este punto solo el del domingo (o el lunes si trabajó el domingo)' : '') : nov ? 'Novedad: no cuenta' : c.nuevo ? 'Ingreso nuevo: al 50 %' : 'Toca para quitarle la propina de este día';
     const extra = c.nuevo && !c.pierde ? ' nuevo' : '';
     return abierto && !f.fija && !f.fuera ? `<td><button type="button" class="prop-c ${cls}${extra}"${st} data-prop-dia="${f.id}|${c.iso}" title="${tit}">${escapeHtml(txt)}</button></td>`
       : `<td><span class="prop-c ${cls}${extra}"${st} title="${tit}">${escapeHtml(txt)}</span></td>`;
