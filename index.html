@@ -1547,6 +1547,11 @@ nav.tabs button{position:relative;}
 .hor-cell[aria-disabled="true"]{cursor:default;} .hor-cell[aria-disabled="true"]:hover{background:transparent;}
 .hor-cell .c{font:600 13px 'IBM Plex Mono',monospace; font-variant-numeric:tabular-nums; white-space:nowrap;}
 .hor-cell .h{font:500 10.5px 'IBM Plex Mono',monospace; color:var(--text-dim);}
+.hor-cell .hor-nota{display:block; font:600 11px 'Inter',sans-serif; color:var(--info); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.hor-nota-box{margin-top:12px;}
+.hor-nota-chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;}
+.hor-nota-chips button{min-height:32px; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:13px; cursor:pointer;}
+.hor-nota-chips button:hover{border-color:var(--border-strong);}
 .hor-cell.desc, .hor-cell.desc:hover{background:var(--surface-2);} .hor-cell.desc .c{color:var(--text-muted); font-size:11.5px; letter-spacing:1px;}
 .hor-cell.otro{border-style:dashed; border-color:var(--border-strong);}
 .hor-cfg-row.hor-turno-cfg{flex-direction:column; align-items:stretch; flex-wrap:nowrap;}
@@ -7072,6 +7077,7 @@ function horGrillaHtml(v){
           const noc = horDesglose(horTramosDe(a)).noct;
           sub = `<span class="h">${horNum(a.horas)} h${a.cubre_manana ? '<span class="hor-marca">M</span>' : ''}${a.cubre_cierre ? '<span class="hor-marca">C</span>' : ''}${noc ? `<span class="hor-marca noct" title="${horNum(noc)} h nocturnas">N${horNum(noc)}</span>` : ''}${a.tipo === 'otro' ? '<span class="hor-marca">OTRO</span>' : ''}</span>`;
         }
+        if(a && a.nota && !nov){ sub += `<span class="hor-nota" title="${escapeHtml(a.nota)}">${escapeHtml(a.nota)}</span>`; txt += ', ' + a.nota; }
         if(lvl) cls += ' ' + lvl;
         h += `<td class="hor-cw${d === 8 ? ' puente' : ''}"><button type="button" class="${cls}" id="horc-${k.replace('|', '-')}" data-hor-cell="${k}" aria-label="${escapeHtml(p.nombre + ', ' + horDiaNombre(d) + (d === 8 ? ' festivo' : '') + ': ' + txt)}"${horMarcado(p.id, d) ? ' title="Ya marcó: no se cambia"' : ''}${horEditableDia(d) && !horBloqueadoPersona(p.id, d) && !horMarcado(p.id, d) ? '' : ' aria-disabled="true" tabindex="-1"'}><span class="c">${c}</span>${sub}</button></td>`;
       }
@@ -7409,6 +7415,15 @@ function horPropuestaHtml(){
 }
 
 /* --- Elegir turno de una casilla --- */
+// Comentarios ya usados en el área (esta semana y los últimos guardados en este equipo), para tocarlos en vez de escribirlos.
+function horNotasUsadas(){
+  let guardadas = []; try { guardadas = JSON.parse(localStorage.getItem('hor-notas-' + HOR.areaId) || '[]'); } catch(e){}
+  return [...new Set([...Object.values(HOR.asig || {}).map(a => a && a.nota).filter(Boolean), ...guardadas])].slice(0, 10);
+}
+function horRecordarNota(n){
+  if(!n) return;
+  try { const k = 'hor-notas-' + HOR.areaId, l = JSON.parse(localStorage.getItem(k) || '[]').filter(x => x !== n); l.unshift(n); localStorage.setItem(k, JSON.stringify(l.slice(0, 10))); } catch(e){}
+}
 function horAbrirCelda(k){
   const [pid, d] = k.split('|'), dia = Number(d);
   const p = HOR.personal.find(x => x.id === pid); if(!p) return;
@@ -7431,6 +7446,13 @@ function horAbrirCelda(k){
       <p class="hor-otro-prev" id="horOtroPrev" aria-live="polite"></p>
       <button type="button" class="btn btn-secondary btn-small" data-hor-set="otro">Usar este horario</button>
     </div>
+    <div class="hor-nota-box">
+      <label class="field-label" for="horNota">Comentario (opcional)</label>
+      <input type="text" id="horNota" maxlength="30" placeholder="Ej. aseo, apoyo pase" value="${escapeHtml((a && a.nota) || '')}" autocomplete="off">
+      ${horNotasUsadas().length ? `<div class="hor-nota-chips">${horNotasUsadas().map(n => `<button type="button" data-hor-nota="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}</div>` : ''}
+      <p class="field-help">Sale junto al turno en la semana, la imagen y el WhatsApp. Elige el turno para guardarlo${a ? ', o toca "Guardar comentario"' : ''}.</p>
+      ${a ? '<button type="button" class="btn btn-secondary btn-small" data-hor-set="nota">Guardar comentario</button>' : ''}
+    </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-ghost" data-hor-set="vaciar">Dejar vacío</button>
       <button type="button" class="btn btn-secondary" data-hor-cerrar>Cancelar</button>
@@ -7446,10 +7468,14 @@ function horCerrarCelda(){
 }
 document.getElementById('horCeldaModal').addEventListener('click', async e => {
   if(e.target.id === 'horCeldaModal' || e.target.closest('[data-hor-cerrar]')) return horCerrarCelda();
+  const chip = e.target.closest('[data-hor-nota]');
+  if(chip){ const inp = document.getElementById('horNota'); inp.value = chip.dataset.horNota; inp.focus(); return; }
   const b = e.target.closest('[data-hor-set]'); if(!b) return;
   const k = document.getElementById('horCeldaBox').dataset.celda, [pid, d] = k.split('|'), set = b.dataset.horSet;
+  const nota = (document.getElementById('horNota').value || '').trim().slice(0, 30) || null;
   let fila = null;
-  if(set === 'descanso') fila = { tipo: 'descanso', turno_id: null, codigo: null, horas: 0, cubre_manana: false, cubre_cierre: false, tramos: [] };
+  if(set === 'nota'){ const a = HOR.asig[k]; if(!a) return; fila = horFilaCompleta(a); }
+  else if(set === 'descanso') fila = { tipo: 'descanso', turno_id: null, codigo: null, horas: 0, cubre_manana: false, cubre_cierre: false, tramos: [] };
   else if(set === 'otro'){
     const desde = document.getElementById('horOtroDesde').value, hasta = document.getElementById('horOtroHasta').value;
     const tramos = [{ desde, hasta }], horas = horDesglose(tramos).total;
@@ -7460,8 +7486,10 @@ document.getElementById('horCeldaModal').addEventListener('click', async e => {
     const t = HOR.turnos.find(x => x.id === set); if(!t) return;
     fila = { tipo: 'turno', turno_id: t.id, codigo: t.codigo, horas: t.horas, cubre_manana: t.cubre_manana, cubre_cierre: t.cubre_cierre, tramos: t.tramos || [] };
   }
+  if(fila) fila.nota = nota;
   b.disabled = true;
   const { error } = await horGuardarCasilla(pid, Number(d), fila);
+  if(!error) horRecordarNota(nota);
   if(error){ showToast('No se pudo guardar: ' + error.message, 'danger'); b.disabled = false; return; }
   HOR.confirmar = false;
   document.getElementById('horCeldaModal').classList.remove('open');
@@ -7486,7 +7514,7 @@ function horMensaje(){
   for(let d = 1; d <= horDias(); d++){
     m += `\n*${horDiaNombre(d)} ${horFecha(d).getDate()}${d === 8 ? ' (festivo)' : ''}*\n`;
     const porCodigo = new Map();
-    personas.forEach(p => { const a = HOR.asig[p.id + '|' + d]; if(horTrabaja(p.id, d)){ const c = a.codigo || '?'; if(!porCodigo.has(c)) porCodigo.set(c, []); porCodigo.get(c).push(horCorto(p)); } });
+    personas.forEach(p => { const a = HOR.asig[p.id + '|' + d]; if(horTrabaja(p.id, d)){ const c = a.codigo || '?'; if(!porCodigo.has(c)) porCodigo.set(c, []); porCodigo.get(c).push(horCorto(p) + (a.nota ? ' (' + a.nota + ')' : '')); } });
     const orden = HOR.turnos.map(t => t.codigo);
     [...porCodigo.keys()].sort((x, y) => (orden.indexOf(x) + 1 || 99) - (orden.indexOf(y) + 1 || 99)).forEach(c => { m += `${c}: ${porCodigo.get(c).join(', ')}\n`; });
     const desc = personas.filter(p => !horNovedad(p.id, d) && (HOR.asig[p.id + '|' + d] || {}).tipo === 'descanso').map(horCorto);
@@ -7547,7 +7575,9 @@ async function horDibujarImagen(){
         if(horNovedad(p.id, d)){ rr(X, Y, w, h, 8, c('--warn-bg')); txt('NO VIENE', cx, Y + h / 2, '600 12px ' + MONO, c('--warn'), 'center', w - 8); continue; }
         if(!a) continue;
         if(a.tipo === 'descanso'){ rr(X, Y, w, h, 8, c('--surface-3')); txt('DESCANSO', cx, Y + h / 2, '600 12px ' + MONO, c('--text-muted'), 'center', w - 8); }
-        else { rr(X, Y, w, h, 8, c('--surface'), a.tipo === 'otro' ? c('--border-strong') : c('--border')); txt(a.codigo || '?', cx, Y + h / 2, '600 17px ' + MONO, c('--text'), 'center', w - 10); }
+        else { rr(X, Y, w, h, 8, c('--surface'), a.tipo === 'otro' ? c('--border-strong') : c('--border'));
+          if(a.nota){ txt(a.codigo || '?', cx, Y + h / 2 - 8, '600 16px ' + MONO, c('--text'), 'center', w - 10); txt(a.nota, cx, Y + h / 2 + 11, '600 12px ' + SANS, c('--info'), 'center', w - 8); }
+          else txt(a.codigo || '?', cx, Y + h / 2, '600 17px ' + MONO, c('--text'), 'center', w - 10); }
       }
       y += RH;
     }
